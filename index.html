@@ -1944,7 +1944,7 @@ document.addEventListener('click',async e=>{
     case 'invoice':showPaper('inv',id);break;
     case 'receipt':showPaper('rc',id,i);break;
     case 'copy-wa':copyText(invoiceText(id));break;
-    case 'dl-invoice':{const b=S.bookings[id];saveFile('Invoice-'+safeName(b.invoiceNo)+'.html',docHTML('Invoice '+b.invoiceNo,invoiceHTML(id)));break}
+    case 'dl-invoice':{const b=S.bookings[id];saveFile(safeName(b.invoiceNo)+'.html',docHTML('Invoice '+b.invoiceNo,invoiceHTML(id)));break}
     case 'dl-receipt':{const b=S.bookings[id];saveFile('Kwitansi-'+safeName(receiptNo(b,i))+'.html',docHTML('Kwitansi '+receiptNo(b,i),receiptHTML(id,i)));break}
     case 'new-cust':openCustForm();break;
     case 'edit-cust':openCustForm(id);break;
