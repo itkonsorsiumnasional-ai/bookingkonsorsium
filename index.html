@@ -903,7 +903,9 @@ function vDetail(id){
 }
 
 /* ============ Form booking ============ */
-const blankPax=()=>({pid:uid(),name:'',type:'Dewasa',idNo:'',price:'',note:'',birth:'',expiry:'',nat:'',flOut:'',flOutRoute:'',flIn:'',flInRoute:'',pnr:'',bag:''});
+const PAXTITLES=['MR','MRS','MS'];
+const splitTitle=p=>{const m=String(p.name||'').trim().match(/^(MRS|MR|MS)\.?\s+(.*)$/i);if(m&&!p.title)return {...p,title:m[1].toUpperCase(),name:m[2]};return p.title?{...p,name:String(p.name||'').replace(new RegExp('^'+p.title+'\\.?\\s+','i'),'')}:p};
+const blankPax=()=>({pid:uid(),title:'',name:'',type:'Dewasa',idNo:'',price:'',note:'',birth:'',expiry:'',nat:'',flOut:'',flOutRoute:'',flIn:'',flInRoute:'',pnr:'',bag:''});
 const blankFl=()=>({out:'',outRoute:'',in:'',inRoute:'',pnr:'',bag:''});
 function newBooking(){
   const t=todayISO(),st=S.settings;
@@ -918,7 +920,7 @@ function openBookingForm(id){
   if(editing){
     D.id=id;D.items=D.items||[];D.items.forEach(i=>{if(i.catId===undefined)i.catId=''});
     D.fl={...blankFl(),...(D.fl||{})};
-    D.passengers=(D.passengers||[]).map((p,i)=>({...blankPax(),...p,pid:p.pid||(id+'-'+i),price:(p.price===undefined||p.price===null)?'':p.price}));
+    D.passengers=(D.passengers||[]).map(splitTitle).map((p,i)=>({...blankPax(),...p,pid:p.pid||(id+'-'+i),price:(p.price===undefined||p.price===null)?'':p.price}));
     ['pkgPrice','pkgCost','tipsPerPax','discPerPax'].forEach(k=>{if(D[k]===undefined)D[k]=0});
     ['departureId','pkgNote','periodText','startCity','routeGo','routeBack','code'].forEach(k=>{if(D[k]===undefined)D[k]=''});
   }
@@ -961,7 +963,7 @@ function bookingBody(D,editing){
   +fld('Kode book (PNR) maskapai',inp('fl.pnr',D.fl.pnr))+fld('Bagasi',inp('fl.bag',D.fl.bag,{ph:'0/20KG'}))
   +'</div></fieldset>'
   +'<fieldset><legend>Peserta ('+paxOf(D).length+')</legend><div class="rows">'
-  +D.passengers.map((p,i)=>'<div class="rowcard">'+fld('Nama sesuai paspor (dengan sapaan, mis. Mrs ANI)',inp('passengers.'+i+'.name',p.name),'wide2')+fld('Tipe',sel('passengers.'+i+'.type',p.type,PAXT))
+  +D.passengers.map((p,i)=>'<div class="rowcard">'+fld('Sapaan',sel('passengers.'+i+'.title',p.title||'',[['','-']].concat(PAXTITLES)))+fld('Nama sesuai paspor (tanpa sapaan)',inp('passengers.'+i+'.name',p.name),'wide2')+fld('Tipe',sel('passengers.'+i+'.type',p.type,PAXT))
     +fld('Harga (kosong = harga paket)','<input data-f="passengers.'+i+'.price" data-nb data-rp type="text" inputmode="numeric" autocomplete="off" value="'+esc(p.price===''||p.price==null?'':dots(Math.round(num(p.price))))+'" placeholder="'+(num(D.pkgPrice)?fnum(D.pkgPrice):'0')+'">')
     +fld('No. paspor / KTP',inp('passengers.'+i+'.idNo',p.idNo))+fld('Catatan',inp('passengers.'+i+'.note',p.note,{ph:'Kursi, alergi, dll'}))
     +'<button class="btn sm danger" type="button" data-act="rm-pass" data-i="'+i+'">Hapus</button>'
@@ -1038,7 +1040,7 @@ async function saveBooking(){
     if(cid==='__new'){cid=uid();await put('customers',cid,{name:D.newCust.name.trim(),type:'Agen / Mitra',phone:D.newCust.phone,email:D.newCust.email,address:'',idNo:'',notes:'',createdAt:Date.now()})}
     const rec={...D,customerId:cid,
       items:items.map(i=>({desc:i.desc.trim(),type:i.type,qty:num(i.qty),price:num(i.price),cost:num(i.cost),catId:i.catId||''})),
-      passengers:pax.map(p=>{const q={...p,name:p.name.trim()};if(q.price===''||q.price==null)delete q.price;else q.price=num(q.price);return q})};
+      passengers:pax.map(p=>{const q={...p,name:((p.title?p.title+' ':'')+p.name.trim()).trim()};delete q.title;if(q.price===''||q.price==null)delete q.price;else q.price=num(q.price);return q})};
     const id=D.id||uid();
     delete rec.newCust;delete rec.dp;delete rec.id;
     rec.destination=tourTitle(rec)||rec.destination;
