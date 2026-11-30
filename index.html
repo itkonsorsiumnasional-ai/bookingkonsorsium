@@ -248,12 +248,13 @@ const LOGO='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAbgAAACZCAYAAABdTS+UAA
 const TERMS_DEF=`SYARAT & KETENTUAN
 
 1. PEMBATALAN: DP & Pembayaran yang sudah masuk tidak dapat dibatalkan/ dipindahtangankan/ dipindahkan jadwal. Jika peserta membatalkan trip maka tidak ada pengembalian.
-2. AIRLINES FORCE MAJEURE: Force majure seperti pembatalan / keterlambatan / perubahan peraturan bagasi / hambatan lain penerbangan yg disebabkan oleh pihak maskapai ataupun hal lain, hambatan transportasi lokal, kerusuhan & lain sebagainya, maka pihak travel agent tidak dapat dituntut & segala kerugian yg disebabkan hal tersebut jika ada maka menjadi tanggungan peserta tour. Travel agent akan semampunya membantu komunikasi ke pihak terkait.
-3. VISA: Proses persetujuan visa adalah sepenuhnya wewenang kedutaan dan tidak dapat di Intervensi oleh pihak manapun. Hal-hal lain yang berkaitan dengan proses tidak disetujuinya pengajuan visa akan menyesuaikan dengan prosedur yang berlaku dari pihak-pihak terkait. Apabila visa ditolak maka tidak ada pengembalian atas biaya visa, asuransi, DP tour, dan biaya terkait lainnya.
-4. IMIGRASI: Imigrasi negara yang dikunjungi memiliki hak untuk menerima dan menolak tamu untuk berkunjung. Apabila ditolak, pihak travel agent tidak bertanggung jawab akan hal ini.
-5. LOCAL FORCE MAJEURE: Dalam keadaan Force Majeure/terpaksa/tidak teratasi karena bencana alam, kerusuhan, suasana politik, dan kondisi di luar kendali kami, maka pihak travel agent tidak dapat dituntut atas segala kerugian yang ditimbulkan.
-6. Demi kelancaran tour, acara perjalanan dapat berubah tanpa pemberitahuan terlebih dahulu.
-7. Dengan melakukan pendaftaran berarti peserta sudah dianggap menyetujui seluruh syarat dan ketentuan yang berlaku.
+2. SELURUH PEMBAYARAN PAKET TOUR BAIK DP ( DOWN PAYMENT) ATAU FULL PAYMENT TIDAK DAPAT DIKEMBALIKAN DENGAN ALASAN APAPUN TERMASUK MENINGGAL DUNIA DAN KECELAKAAN MEDIS.
+3. AIRLINES FORCE MAJEURE: Force majure seperti pembatalan / keterlambatan / perubahan peraturan bagasi / hambatan lain penerbangan yg disebabkan oleh pihak maskapai ataupun hal lain, hambatan transportasi lokal, kerusuhan & lain sebagainya, maka pihak travel agent tidak dapat dituntut & segala kerugian yg disebabkan hal tersebut jika ada maka menjadi tanggungan peserta tour. Travel agent akan semampunya membantu komunikasi ke pihak terkait.
+4. VISA: Proses persetujuan visa adalah sepenuhnya wewenang kedutaan dan tidak dapat di Intervensi oleh pihak manapun. Hal-hal lain yang berkaitan dengan proses tidak disetujuinya pengajuan visa akan menyesuaikan dengan prosedur yang berlaku dari pihak-pihak terkait. Apabila visa ditolak maka tidak ada pengembalian atas biaya visa, asuransi, DP tour, dan biaya terkait lainnya.
+5. IMIGRASI: Imigrasi negara yang dikunjungi memiliki hak untuk menerima dan menolak tamu untuk berkunjung. Apabila ditolak, pihak travel agent tidak bertanggung jawab akan hal ini.
+6. LOCAL FORCE MAJEURE: Dalam keadaan Force Majeure/terpaksa/tidak teratasi karena bencana alam, kerusuhan, suasana politik, dan kondisi di luar kendali kami, maka pihak travel agent tidak dapat dituntut atas segala kerugian yang ditimbulkan.
+7. Demi kelancaran tour, acara perjalanan dapat berubah tanpa pemberitahuan terlebih dahulu.
+8. Dengan melakukan pendaftaran berarti peserta sudah dianggap menyetujui seluruh syarat dan ketentuan yang berlaku.
 
 SYARAT DAN KETENTUAN:
 - HARGA PAKET MIN DAFTAR 2 ORG
@@ -292,11 +293,21 @@ Tiket akan di berikan pada saat di Bandara oleh TL
 Bila ada penolakan dari pihak imigrasi di luar tanggung jawab kami
 Apabila Sudah Masuk Dalam 30 Hari Jika ada Pembatalan Sepihak wajib di lunasi`;
 DEF_SET.notesChn=NOTES_CHN_DEF;
+const REFUND_CLAUSE='SELURUH PEMBAYARAN PAKET TOUR BAIK DP ( DOWN PAYMENT) ATAU FULL PAYMENT TIDAK DAPAT DIKEMBALIKAN DENGAN ALASAN APAPUN TERMASUK MENINGGAL DUNIA DAN KECELAKAAN MEDIS.';
+/* Syarat yang sudah tersimpan di Pengaturan: sisipkan poin tidak dapat dikembalikan sebagai poin 2 (nomor berikutnya digeser) bila belum ada */
+function addRefundClause(t){
+  t=String(t||'');if(/SELURUH PEMBAYARAN PAKET TOUR/i.test(t))return t;
+  const L=t.split('\n'),i=L.findIndex(l=>/^\s*1\.\s*PEMBATALAN/i.test(l));if(i<0)return t;
+  let j=i+1;const out=L.slice(0,i+1);out.push('2. '+REFUND_CLAUSE);
+  for(;j<L.length&&L[j].trim()!=='';j++){const m=/^(\s*)(\d+)\.(\s.*)$/.exec(L[j]);out.push(m?m[1]+(+m[2]+1)+'.'+m[3]:L[j])}
+  return out.concat(L.slice(j)).join('\n');
+}
 function normSet(s){
   const o={...DEF_SET,...(s||{})};
   ['banks','notes','notesChn','terms','city','logo'].forEach(k=>{if(!String(o[k]||'').trim())o[k]=DEF_SET[k]});
   if(!o.invPrefix||o.invPrefix==='INV')o.invPrefix=DEF_SET.invPrefix;
   if(String(o.terms).startsWith('1. Pembayaran dianggap sah'))o.terms=DEF_SET.terms;
+  o.terms=addRefundClause(o.terms);
   return o;
 }
 const MON=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
@@ -320,7 +331,7 @@ function rangeShort(a,z){
   return pad(A.d)+' '+MON3[A.m]+' '+A.y+'-'+pad(Z.d)+' '+MON3[Z.m]+' '+Z.y;
 }
 const durCode=(a,z)=>{if(!a||!z)return '';const n=diffDays(z,a);return n>=0?(n+1)+'D'+n+'N':''};
-const routeLines=b=>{const L=[];if(b.routeGo&&b.routeGo.trim())L.push('Berangkat: '+b.routeGo.trim());if(b.routeBack&&b.routeBack.trim())L.push('Pulang: '+b.routeBack.trim());return L};
+const routeLines=b=>{const L=[];if(b.returnCity&&b.returnCity.trim())L.push('Return '+b.returnCity.trim());if(b.routeGo&&b.routeGo.trim())L.push('Berangkat: '+b.routeGo.trim());if(b.routeBack&&b.routeBack.trim())L.push('Pulang: '+b.routeBack.trim());return L};
 const periodText=b=>(b.periodText&&b.periodText.trim())?b.periodText.trim():rangeText(b.departDate,b.returnDate);
 const fnum=n=>Math.round(n||0).toLocaleString('id-ID');
 const ROOM_TYPES=['SINGLE','DOUBLE','TWIN','DBL + EXTRABED','TWIN + EXTRABED','TRIPLE'];
@@ -909,7 +920,7 @@ const blankPax=()=>({pid:uid(),title:'',name:'',type:'Dewasa',idNo:'',price:'',n
 const blankFl=()=>({out:'',outRoute:'',in:'',inRoute:'',pnr:'',bag:''});
 function newBooking(){
   const t=todayISO(),st=S.settings;
-  return {customerId:'',newCust:{name:'',phone:'',email:''},status:'draft',tripType:'Internasional',departureId:'',destination:'',pkgNote:'',periodText:'',startCity:'',routeGo:'',routeBack:'',departDate:'',returnDate:'',sales:'',code:'',
+  return {customerId:'',newCust:{name:'',phone:'',email:''},status:'draft',tripType:'Internasional',departureId:'',destination:'',pkgNote:'',periodText:'',startCity:'',returnCity:'',routeGo:'',routeBack:'',departDate:'',returnDate:'',sales:'',code:'',
     pkgPrice:0,pkgCost:0,tipsPerPax:0,discPerPax:0,discMode:'after',taxFmt:'auto',fl:blankFl(),
     passengers:[blankPax()],items:[],
     discount:0,adminFee:0,taxPct:num(st.taxPct),invoiceDate:t,dueDate:addDays(t,num(st.dueDays)||7),notes:'',dp:{amount:0,method:'Transfer Bank',date:t,ref:''}};
@@ -922,7 +933,7 @@ function openBookingForm(id){
     D.fl={...blankFl(),...(D.fl||{})};
     D.passengers=(D.passengers||[]).map(splitTitle).map((p,i)=>({...blankPax(),...p,pid:p.pid||(id+'-'+i),price:(p.price===undefined||p.price===null)?'':p.price}));
     ['pkgPrice','pkgCost','tipsPerPax','discPerPax'].forEach(k=>{if(D[k]===undefined)D[k]=0});
-    ['departureId','pkgNote','periodText','startCity','routeGo','routeBack','code'].forEach(k=>{if(D[k]===undefined)D[k]=''});
+    ['departureId','pkgNote','periodText','startCity','returnCity','routeGo','routeBack','code'].forEach(k=>{if(D[k]===undefined)D[k]=''});
   }
   FORM={D,modal:true,onChange:updateSummary,rerender:()=>{const sb=$('#bsb');const y=sb?sb.scrollTop:0;if(sb){sb.innerHTML=bookingBody(D,editing);sb.scrollTop=y}updateSummary()}};
   openModal('<div class="sh"><h2>'+(editing?'Ubah booking '+esc(D.code):'Booking baru')+'</h2><button class="x" data-act="close" aria-label="Tutup">&times;</button></div><div class="sb" id="bsb">'+bookingBody(D,editing)+'</div><div class="sf"><span class="err" id="ferr"></span><button class="btn" data-act="close">Batal</button><button class="btn primary" data-act="save-booking">'+(editing?'Simpan perubahan':'Simpan booking')+'</button></div>','wide');
@@ -946,8 +957,8 @@ function bookingBody(D,editing){
   +fld('Jenis perjalanan',sel('tripType',D.tripType,TRIPS))
   +fld('Tanggal berangkat',inp('departDate',D.departDate,{type:'date'}))+fld('Tanggal pulang',inp('returnDate',D.returnDate,{type:'date'}))
   +fld('Teks periode di invoice (opsional)',inp('periodText',D.periodText,{ph:'Otomatis dari tanggal'}))
-  +fld('Start keberangkatan / kota (opsional)',inp('startCity',D.startCity,{ph:'Contoh: SUB, CGK, Surabaya'}))
-  +fld('Rute berangkat (opsional)',inp('routeGo',D.routeGo,{ph:'Contoh: CGK - KUL'}))+fld('Rute pulang (opsional)',inp('routeBack',D.routeBack,{ph:'Contoh: KUL - KNO'}))
+  +fld('Start / kota keberangkatan (opsional)',inp('startCity',D.startCity,{ph:'Contoh: Jakarta'}))
+  +fld('Return / kota kepulangan (opsional)',inp('returnCity',D.returnCity,{ph:'Contoh: Batam (jika beda dari kota keberangkatan)'}))
   +fld('Status booking',sel('status',D.status,Object.entries(BSTAT).filter(([k])=>k!=='cancelled')))+fld('Sales / PIC',inp('sales',D.sales))
   +fld('Kode booking',inp('code',D.code,{ph:editing?'':'Otomatis (5 huruf)'}))
   +'</div></fieldset>'
@@ -1124,6 +1135,7 @@ function paperHead(title,sub){
 function termsHTML(t){
   return String(t||'').split('\n').map(l=>{
     l=l.trim();if(!l)return '<div class="tsp"></div>';
+    if(/SELURUH PEMBAYARAN PAKET TOUR/i.test(l))return '<div class="tl" style="color:#d62839;font-weight:800">'+esc(l)+'</div>';
     if(/^[A-Z][A-Z &\/]{3,}:?$/.test(l))return '<div class="th">'+esc(l)+'</div>';
     const m=/^(\d+\.\s*)([A-Z][A-Z &\/]*:)(.*)$/.exec(l);
     if(m)return '<div class="tl">'+esc(m[1])+'<b>'+esc(m[2])+'</b>'+esc(m[3])+'</div>';
