@@ -89,7 +89,9 @@ table.t tbody tr.click:hover{background:var(--surface2)}
 .pill{display:inline-flex;align-items:center;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
 .pill.paid,.pill.completed{background:var(--ok-soft);color:var(--ok)}
 .pill.partial,.pill.confirmed{background:var(--blue-soft);color:var(--blue)}
-.pill.unpaid,.pill.draft,.pill.cancel,.pill.cancelled{background:var(--surface2);color:var(--muted)}
+.pill.unpaid{background:var(--surface2);color:var(--muted)}
+.pill.draft{background:#ffedd5;color:#c2410c;font-weight:700}
+.pill.cancel,.pill.cancelled{background:var(--red-soft);color:var(--red);font-weight:700}
 .pill.overdue{background:var(--red-soft);color:var(--red)}
 .pill.warn{background:var(--warn-soft);color:var(--warn)}
 .stack{display:flex;flex-direction:column;gap:4px}
@@ -2022,7 +2024,7 @@ function tKuota(){
   if(!G.length)return h+'<div class="card"><div class="empty"><h3>Tidak ada keberangkatan</h3><p>Tidak ada keberangkatan pada periode atau pencarian ini. Ubah rentang tanggal, atau tekan Range default.</p></div></div>';
   const bar=(v,q,c)=>'<div style="height:8px;border-radius:5px;background:var(--line);overflow:hidden"><div style="height:100%;width:'+Math.min(100,q?Math.round(v/q*100):0)+'%;background:'+c+'"></div></div>';
   return h+'<div class="stack" style="gap:12px">'+G.map(g=>{
-    const d=g.d,pill_=g.st==='full'?pill('warn','FULL'):g.st==='done'?pill('cancel','SELESAI'):pill('paid','OPEN');
+    const d=g.d,pill_=g.st==='full'?pill('warn','FULL'):g.st==='done'?pill('unpaid','SELESAI'):pill('paid','OPEN');
     const kids=g.ids.length>1?'<div class="kqparts">'+g.ids.map(k=>{const kd=S.departures[k],dc=durCode(kd.departDate,kd.returnDate),nm=String(kd.name||'-'),has=dc&&nm.toUpperCase().replace(/\s/g,'').includes(dc.toUpperCase());return '<div class="kqp click" data-act="goto-dep" data-id="'+k+'" title="Buka rekap program ini" style="cursor:pointer"><span>&bull; '+esc(nm)+(dc&&!has?' '+esc(dc):'')+'</span><b class="num">'+seatsIn(k)+' pax</b></div>'}).join('')+'</div>':'';
     const num_=(v,l,c)=>'<div class="kqn"><b class="num" style="color:'+c+'">'+v+'</b><small>'+l+'</small></div>';
     return '<div class="card"><div class="cb kqrow"><div style="min-width:0;flex:1 1 320px"><div class="row" style="gap:8px">'+pill_+'<span class="small mut">'+esc(durCode(d.departDate,d.returnDate))+(d.notes&&/high season/i.test(d.notes)?' &middot; <b style="color:var(--red)">High Season</b>':'')+'</span></div>'
