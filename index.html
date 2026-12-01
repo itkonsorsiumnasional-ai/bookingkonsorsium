@@ -344,6 +344,7 @@ const FL_COL=['FF99CC','FF6600','FF9900','66FFFF','FFFF00','00B0F0','92D050','CC
 const PFL=[['flOut','out'],['flOutRoute','outRoute'],['flIn','in'],['flInRoute','inRoute'],['pnr','pnr'],['bag','bag']];
 const pv=(b,p,k)=>{const v=p[k];if(v!==undefined&&v!==null&&String(v).trim()!=='')return String(v).trim();const m=PFL.find(x=>x[0]===k);return m&&b.fl&&b.fl[m[1]]!==undefined&&b.fl[m[1]]!==null?String(b.fl[m[1]]).trim():''};
 const paxOf=b=>(b.passengers||[]).filter(p=>(p.name||'').trim());
+const paxNB=b=>paxOf(b).filter(p=>String(p.type||'').trim().toLowerCase()!=='bayi'); /* bayi: tanpa tips & komisi */
 const pxPrice=(b,p)=>{const v=p&&p.price;return (v===undefined||v===null||v==='')?num(b.pkgPrice):num(v)};
 const isPaxPriced=b=>paxOf(b).some(p=>pxPrice(b,p)>0);
 const COLS=['customers','catalog','bookings','departures','users'];
@@ -391,7 +392,7 @@ function tourTitle(b){
   const n=a&&z?diffDays(z,a):null;
   return stdTour(((b&&b.destination)||'')+' '+((dep&&dep.name)||''),n)||(b&&b.destination)||'';
 }
-const discDetail=b=>{if(b.discMode==='after')return '';const n=paxOf(b).length,p=num(b.discPerPax);return p&&n?' ('+n+' x '+rp(p)+')':''};
+const discDetail=b=>{if(b.discMode==='after')return '';const n=paxNB(b).length,p=num(b.discPerPax);return p&&n?' ('+n+' x '+rp(p)+')':''};
 const pctS=v=>String(num(v)).replace('.',',');
 function calc(b){
   const items=b.items||[],pax=paxOf(b);
@@ -399,10 +400,10 @@ function calc(b){
   const itemsTotal=items.reduce((a,i)=>a+num(i.qty)*num(i.price),0);
   const subtotal=paxTotal+itemsTotal;
   const cost=pax.length*num(b.pkgCost)+items.reduce((a,i)=>a+num(i.qty)*num(i.cost),0);
-  const tips=num(b.tipsPerPax)*pax.length;
+  const tips=num(b.tipsPerPax)*paxNB(b).length;
   const gross=subtotal+tips;
   const discPer=num(b.discPerPax);
-  const discount=discPer*pax.length+num(b.discount);
+  const discount=discPer*paxNB(b).length+num(b.discount);
   const base=Math.max(0,subtotal-discount);
   const taxBase=(b.discMode==='after'?subtotal:base)+(String(b.tipsTaxable)==='1'?tips:0);
   const tax=Math.round(taxBase*num(b.taxPct)/100);
@@ -415,7 +416,7 @@ function billRows(b){
   const R=[],pax=paxOf(b);
   if(isPaxPriced(b))pax.forEach(p=>R.push({k:'pax',label:p.name.trim(),sub:'Peserta'+(p.type?' ('+p.type+')':''),qty:1,price:pxPrice(b,p)}));
   (b.items||[]).forEach(i=>R.push({k:'item',label:i.desc,sub:i.type||'',qty:num(i.qty),price:num(i.price)}));
-  const tp=num(b.tipsPerPax);if(tp&&pax.length)R.push({k:'tips',label:'Tips (non pajak)',sub:'',qty:pax.length,price:tp});
+  const tp=num(b.tipsPerPax);if(tp&&paxNB(b).length)R.push({k:'tips',label:'Tips (non pajak)',sub:'',qty:paxNB(b).length,price:tp});
   R.forEach(r=>r.total=r.qty*r.price);return R;
 }
 function payState(b){
@@ -1173,7 +1174,7 @@ function invoiceHTML(id){
   });
   (b.items||[]).forEach(i=>{rows+='<tr><td></td><td>'+esc(i.desc)+'</td><td></td><td></td><td class="r">'+fnum(i.price)+'</td><td class="c">'+num(i.qty)+'</td><td class="r">'+fnum(num(i.qty)*num(i.price))+'</td></tr>'});
   if(isChn(b)){if(c.admin)rows+='<tr><td></td><td>Biaya Admin</td><td></td><td></td><td class="r">'+fnum(c.admin)+'</td><td class="c">1</td><td class="r">'+fnum(c.admin)+'</td></tr>';if(c.tax){const pn=pax.length,per=pn>0&&c.tax%pn===0;rows+='<tr><td></td><td>Tax '+pctS(b.taxPct)+'%</td><td></td><td></td><td class="r">'+fnum(per?c.tax/pn:c.tax)+'</td><td class="c">'+(per?pn:1)+'</td><td class="r">'+fnum(c.tax)+'</td></tr>'}}
-  if(num(b.tipsPerPax)&&pax.length)rows+='<tr><td></td><td>Tips'+(String(b.tipsTaxable)==='1'||isChn(b)?'':' <small>(non pajak)</small>')+'</td><td></td><td></td><td class="r">'+fnum(b.tipsPerPax)+'</td><td class="c">'+pax.length+'</td><td class="r">'+fnum(c.tips)+'</td></tr>';
+  if(num(b.tipsPerPax)&&paxNB(b).length)rows+='<tr><td></td><td>Tips'+(String(b.tipsTaxable)==='1'||isChn(b)?'':' <small>(non pajak)</small>')+'</td><td></td><td></td><td class="r">'+fnum(b.tipsPerPax)+'</td><td class="c">'+paxNB(b).length+'</td><td class="r">'+fnum(c.tips)+'</td></tr>';
   const tr=(l,v,cls)=>'<tr class="tt '+(cls||'')+'"><td colspan="6" class="r">'+l+'</td><td class="r">'+v+'</td></tr>';
   const dl=discLabel(b,cu.type==='Agen / Mitra');let T;
   if(isChn(b)){
@@ -1237,7 +1238,7 @@ function invoiceText(id){
     Object.entries(groups).forEach(([k,n])=>L.push('- Peserta '+n+' pax x '+rp(k)+' = '+rp(n*k)));
   }else if(pax.length)L.push('- Peserta: '+pax.length+' pax');
   (b.items||[]).forEach(i=>L.push('- '+i.desc+' ('+num(i.qty)+' x '+rp(i.price)+') = '+rp(num(i.qty)*num(i.price))));
-  if(c.tips)L.push('- Tips (non pajak) '+pax.length+' x '+rp(b.tipsPerPax)+' = '+rp(c.tips));
+  if(c.tips)L.push('- Tips (non pajak) '+paxNB(b).length+' x '+rp(b.tipsPerPax)+' = '+rp(c.tips));
   if(c.discount)L.push(discLabel(b,false)+discDetail(b)+': -'+rp(c.discount));if(c.tax)L.push('Pajak '+pctS(b.taxPct)+'%: '+rp(c.tax));if(c.admin)L.push('Biaya admin: '+rp(c.admin));
   L.push('','*Total: '+rp(c.total)+'*');if(c.paid)L.push('Sudah dibayar: '+rp(c.paid));
   L.push(c.balance>0?'*Sisa tagihan: '+rp(c.balance)+'*':'Status: LUNAS');
