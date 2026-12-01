@@ -1160,7 +1160,7 @@ function payLabel(b,i){
 function invoiceHTML(id){
   const b=S.bookings[id],c=calc(b),cu=S.customers[b.customerId]||{},st=S.settings,ps=payState(b);
   const proforma=b.status==='draft',pax=paxOf(b),priced=isPaxPriced(b);
-  const stamp=b.status==='cancelled'?'<div class="p-stamp bad">VOID</div>':(ps.k==='paid'?'<div class="p-stamp ok">LUNAS</div>':'');
+  const stamp=b.status==='cancelled'?'<div class="p-stamp bad">VOID</div>':'';
   const title=tourTitle(b)||'-';
   const prs=pax.length?pax:[null];
   let rows='';
@@ -1188,15 +1188,23 @@ function invoiceHTML(id){
     if(c.admin)T+=tr('Biaya Admin',fnum(c.admin));
     if(adj)T+=tr('Total Bersih',fnum(c.total),'b red');
   }
-  (b.payments||[]).forEach((p,i)=>{T+=tr(esc(payLabel(b,i))+' <small>('+fmtDate(p.date)+')</small>',fnum(Math.abs(num(p.amount))),'b')});
-  if(b.status!=='cancelled')T+=c.balance>0?tr('Sisa Pembayaran',fnum(c.balance),'b red'):tr('LUNAS','','b okk');
+  const pays=b.payments||[],lunas=b.status!=='cancelled'&&c.balance<=0&&pays.length>0&&pays.every(p=>num(p.amount)>0);
+  if(lunas){
+    const prev=pays.slice(0,-1).reduce((a,x)=>a+num(x.amount),0),last=pays[pays.length-1];
+    if(prev>0)T+=tr('DP Sebelumnya',fnum(prev));
+    T+=tr(esc(payLabel(b,pays.length-1)),fnum(num(last.amount)),'b');
+    T+=tr('Sisa Pembayaran','LUNAS','b red');
+  }else{
+    pays.forEach((p,i)=>{T+=tr(esc(payLabel(b,i))+' <small>('+fmtDate(p.date)+')</small>',fnum(Math.abs(num(p.amount))),'b')});
+    if(b.status!=='cancelled')T+=c.balance>0?tr('Sisa Pembayaran',fnum(c.balance),'b red'):tr('LUNAS','','b okk');
+  }
   const useChn=b.notesTpl==='chn'||((b.notesTpl||'auto')==='auto'&&isChn(b)),notes=String(useChn?(st.notesChn||NOTES_CHN_DEF):st.notes||'').split('\n').map(x=>x.trim()).filter(Boolean).map(l=>'<li'+(l.includes('{DUE}')?' class="red"':'')+'>'+esc(l.replace('{DUE}',fmtLong(b.dueDate)))+'</li>');
   if(b.notes)String(b.notes).split('\n').map(x=>x.trim()).filter(Boolean).forEach(l=>notes.push('<li>'+esc(l)+'</li>'));
   return '<div class="paper inv">'+stamp
   +'<div class="ihead">'+(st.logo?'<img class="p-logo" src="'+esc(st.logo)+'" alt="'+esc(st.name)+'">':'<div class="p-co"><b>'+esc(st.name)+'</b><span>'+esc(st.tagline)+'</span></div>')
   +'<div class="itit"><h1>'+'INVOICE'+'</h1><div class="pkg">'+esc(title)+'</div><div class="no">No. Invoice: '+esc(b.invoiceNo)+'</div><div class="no" style="margin-top:0">Kode Booking: <span style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px">'+esc(b.code)+'</span></div></div></div>'
   +'<div class="to">To : '+esc(cu.name||'-')+'</div>'
-  +'<p class="lead">Dengan adanya pemesanan '+esc(title)+' ini, Berikut kami buat '+'Invoice'+' sebagai berikut :</p>'
+  +'<p class="lead">Dengan adanya pemesanan '+esc(title)+' ini, Berikut kami buat '+(ps.k==='paid'&&b.status!=='cancelled'?'Kwitansi Pembayaran':'Invoice')+' sebagai berikut :</p>'
   +'<div class="p-scroll"><table class="it"><thead><tr><th style="width:62px">Peserta</th><th>Nama Tamu</th><th style="width:96px">Periode</th><th style="width:150px">Deskripsi</th><th style="width:84px">Harga</th><th style="width:44px">Unit</th><th style="width:96px">Total</th></tr></thead><tbody>'+rows+T+'</tbody></table></div>'
   +'<div class="ifoot"><div class="bank">'+bankHTML(st.banks)+'</div><div class="city">'+esc(st.city||'')+(st.city?', ':'')+fmtLong(b.invoiceDate)+'</div></div>'
   +'<div class="isig"><div><div>Yang Menyerahkan</div><div class="sp"></div><div class="nm">'+esc(signerName(b))+'</div></div><div><div>Yang Menerima</div><div class="sp"></div><div class="nm">'+esc(cu.name||'')+'</div></div></div>'
