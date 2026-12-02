@@ -185,7 +185,7 @@ table.t.rk tr.tlrow td{background:var(--warn-soft)}
 .linkbtn:hover{text-decoration:underline}
 .logoprev{max-height:70px;max-width:260px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px}
 table.t td.num{white-space:nowrap}
-.invt td,.invt th{white-space:nowrap;padding-left:7px;padding-right:7px}.dwrap{position:relative;display:block;width:100%}.dwrap input[type=date]{color:transparent;caret-color:transparent;cursor:pointer}.dwrap input[type=date]::-webkit-datetime-edit{opacity:0}.dwrap input[type=date]::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.75}.dlbl{position:absolute;left:11px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--text,#1c2433);white-space:nowrap;overflow:hidden;max-width:calc(100% - 42px);text-overflow:ellipsis}.dlbl.ph{color:var(--muted,#6b7488)}
+.invt td,.invt th{white-space:nowrap;padding-left:7px;padding-right:7px}.dwrap{position:relative;display:block;width:100%}.dwrap .dtxt{padding-right:38px}.dwrap .dtxt.bad{border-color:#d1121b;box-shadow:0 0 0 2px rgba(209,18,27,.15)}.dwrap input[type=date]{position:absolute;right:0;top:0;width:38px!important;height:100%;opacity:0;padding:0;margin:0;cursor:pointer}.dwrap .dcal{position:absolute;right:11px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted,#6b7488);display:flex}
 .hargat tr.hchg td{background:var(--warn-soft)}.hargat input.hp{padding:6px 8px}
 .pill.tdp{background:var(--blue-soft);color:var(--blue)}.pill.tpel{background:#efe3ff;color:#7a3fb5}.pill.tfull{background:var(--ok-soft);color:var(--ok)}.pill.tadd{background:var(--warn-soft);color:var(--warn)}
 .kq5{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.kq.warn{background:var(--warn-soft)}.kq.ok{background:var(--ok-soft)}.kq.yel{background:#fdf3d0}.kq.blu{background:var(--blue-soft)}.kq b{font-size:30px}.kqrow{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between}.kqparts{margin-top:10px;display:grid;gap:4px;max-width:460px}.kqp{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--muted);border-top:1px dashed var(--line);padding-top:4px}.kqp:hover{color:var(--blue)}.kqp b{color:var(--fg);white-space:nowrap}.kqn{text-align:center}.kqn b{display:block;font:800 26px/1.1 var(--font-head)}.kqn small{font-size:10px;font-weight:700;letter-spacing:.04em;color:var(--muted)}
@@ -2277,23 +2277,38 @@ async function hargaImport(file){
 }
 
 
-/* ============ Tampilan tanggal "12 May 2026" untuk semua input tanggal ============ */
+/* ============ Input tanggal bisa diketik: "12 May 2026" ============ */
 const DMON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const dLabel=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(v||'');return m?m[3]+' '+DMON[+m[2]-1]+' '+m[1]:''};
 function dateDecorate(root){
   (root||document).querySelectorAll('input[type=date]').forEach(i=>{
     let w=i.parentNode&&i.parentNode.classList&&i.parentNode.classList.contains('dwrap')?i.parentNode:null;
-    if(!w){w=document.createElement('span');w.className='dwrap';i.parentNode.insertBefore(w,i);w.appendChild(i);const l=document.createElement('span');l.className='dlbl';w.appendChild(l)}
-    const l=w.querySelector('.dlbl'),t=dLabel(i.value);
-    if(l.textContent!==(t||'Pilih tanggal'))l.textContent=t||'Pilih tanggal';
-    l.classList.toggle('ph',!t);
+    if(!w){
+      w=document.createElement('span');w.className='dwrap';i.parentNode.insertBefore(w,i);
+      const t=document.createElement('input');t.type='text';t.className='dtxt';t.placeholder='12 May 2026';t.autocomplete='off';t.inputMode='text';
+      if(i.disabled)t.disabled=true;
+      const c=document.createElement('span');c.className='dcal';c.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+      w.appendChild(t);w.appendChild(i);w.appendChild(c);
+    }
+    const t=w.querySelector('.dtxt');
+    if(document.activeElement!==t){const v=dLabel(i.value);if(t.value!==v)t.value=v;t.classList.remove('bad')}
+    t.disabled=!!i.disabled;
   });
 }
+function dateCommit(t){
+  const w=t.parentNode,i=w.querySelector('input[type=date]'),raw=t.value.trim();
+  if(!raw){if(i.value){i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))}t.classList.remove('bad');return}
+  const iso=cellISO(raw);
+  if(!iso||isNaN(new Date(iso+'T00:00:00'))){t.classList.add('bad');toast('Format tanggal tidak dikenali. Contoh: 12 May 2026');return}
+  t.classList.remove('bad');
+  if(i.value!==iso){i.value=iso;i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))}
+  t.value=dLabel(iso);
+}
 let dateBusy=false;
-new MutationObserver(()=>{if(dateBusy)return;dateBusy=true;requestAnimationFrame(()=>{try{dateDecorate()}finally{dateBusy=false}})}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['value']});
-['input','change'].forEach(ev=>document.addEventListener(ev,e=>{if(e.target&&e.target.type==='date')dateDecorate(e.target.parentNode)},true));
-document.addEventListener('click',e=>{const i=e.target;if(i&&i.tagName==='INPUT'&&i.type==='date'&&i.showPicker&&!i.disabled&&!i.readOnly){try{i.showPicker()}catch(_){}}},true);
-document.addEventListener('DOMContentLoaded',()=>dateDecorate());
+new MutationObserver(()=>{if(dateBusy)return;dateBusy=true;requestAnimationFrame(()=>{try{dateDecorate()}finally{dateBusy=false}})}).observe(document.documentElement,{childList:true,subtree:true});
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('dtxt')){e.stopPropagation();dateCommit(t)}else if(t&&t.type==='date')dateDecorate(t.parentNode)},true);
+document.addEventListener('keydown',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('dtxt')&&e.key==='Enter'){e.preventDefault();dateCommit(t)}},true);
+document.addEventListener('click',e=>{const i=e.target;if(i&&i.tagName==='INPUT'&&i.type==='date'&&i.showPicker&&!i.disabled){try{i.showPicker()}catch(_){}}},true);
 dateDecorate();
 
 /* ============ Mulai ============ */
