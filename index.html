@@ -533,12 +533,24 @@ async function htmlToPdf(html){
     return pdf.output('arraybuffer');
   }finally{fr.remove()}
 }
+const SAVE_TYPES={pdf:['application/pdf','PDF'],xlsx:['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Excel'],json:['application/json','JSON'],csv:['text/csv','CSV'],html:['text/html','HTML']};
+async function pickSave(name){
+  if(DL||!window.showSaveFilePicker)return null;
+  const ext=(/\.([a-z0-9]+)$/i.exec(name)||[])[1]||'',ty=SAVE_TYPES[ext.toLowerCase()];
+  try{return await showSaveFilePicker({suggestedName:name,types:ty?[{description:ty[1],accept:{[ty[0]]:['.'+ext.toLowerCase()]}}]:undefined})}
+  catch(e){if(e&&e.name==='AbortError')return 'cancel';return null}
+}
+async function writeHandle(h,blob){const w=await h.createWritable();await w.write(blob);await w.close()}
 async function saveFile(filename,data){
+  const isPaper=/\.html$/.test(filename)&&typeof data==='string'&&data.indexOf('class="paper')>=0;
+  const handle=await pickSave(isPaper?filename.replace(/\.html$/,'.pdf'):filename);
+  if(handle==='cancel'){toast('Penyimpanan dibatalkan');return}
   if(/^cadangan-/.test(filename)){try{localStorage.setItem('kn-lastbackup',String(Date.now()))}catch(e){}}
   if(/\.html$/.test(filename)&&typeof data==='string'&&data.indexOf('class="paper')>=0){
     try{
       toast('Membuat PDF...');
       const buf=await htmlToPdf(data),pn=filename.replace(/\.html$/,'.pdf');
+      if(handle){try{await writeHandle(handle,new Blob([buf],{type:'application/pdf'}));toast('PDF disimpan: '+(handle.name||pn))}catch(e){toast('Gagal menyimpan: '+((e&&e.message)||''))}return}
       if(DL){try{await DL.save({filename:pn,data:new Uint8Array(buf)});toast('PDF siap disimpan')}catch(e){if(!(e&&e.code==='declined'))toast('Gagal mengunduh: '+((e&&(e.message||e.code))||''))}return}
       const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/pdf'}));a.download=pn;document.body.appendChild(a);a.click();
       setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('PDF diunduh: '+pn);return;
@@ -547,6 +559,7 @@ async function saveFile(filename,data){
   if(!DL){
     try{
       const blob=new Blob([data],{type:/\.json$/.test(filename)?'application/json':/\.csv$/.test(filename)?'text/csv;charset=utf-8':/\.xlsx$/.test(filename)?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/html;charset=utf-8'});
+      if(handle&&!isPaper){await writeHandle(handle,blob);toast('File disimpan: '+(handle.name||filename));return}
       const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();
       setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('File diunduh: '+filename);
     }catch(e){toast('Gagal mengunduh file')}
