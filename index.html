@@ -988,9 +988,8 @@ function bookingBody(D,editing){
   +fld('Harga paket per orang (Rp)',inp('pkgPrice',nz(D.pkgPrice),{type:'number',min:0,ph:'0'})+priceHint(D))
   +fld('Tips per orang, non pajak (Rp)',inp('tipsPerPax',nz(D.tipsPerPax),{type:'number',min:0,ph:'0'}))
   +fld('Agent discount per orang (Rp)',inp('discPerPax',nz(D.discPerPax),{type:'number',min:0,ph:'0'}))
-  +fld('Harga tiket per orang (Rp) - internal',inp('ticketPrice',nz(D.ticketPrice),{type:'number',min:0,ph:'0'}))
   +(num(D.discount)>0?fld('Diskon total, data lama (Rp)',inp('discount',nz(D.discount),{type:'number',min:0,ph:'0'})):'')
-  +'</div><p class="hint" style="margin:8px 0 0">Harga tiket hanya untuk rekap internal (Rekap Keberangkatan), tidak tampil di invoice. Setiap peserta otomatis memakai harga paket. Kosongkan kolom harga peserta untuk memakai harga paket, atau isi harga sendiri untuk anak, bayi, atau single.</p></fieldset>'
+  +'</div><p class="hint" style="margin:8px 0 0">Setiap peserta otomatis memakai harga paket. Kosongkan kolom harga peserta untuk memakai harga paket, atau isi harga sendiri untuk anak, bayi, atau single.</p></fieldset>'
   +'<fieldset><legend>Penerbangan grup (berlaku untuk semua peserta kecuali diisi sendiri)</legend><div class="fgrid">'
   +fld('Flight berangkat',inp('fl.out',D.fl.out,{ph:'QZ324'}))+fld('Rute berangkat',inp('fl.outRoute',D.fl.outRoute,{ph:'SUB 07.00-KUL 10.35'}),'span2')
   +fld('Flight pulang',inp('fl.in',D.fl.in,{ph:'QZ325'}))+fld('Rute pulang',inp('fl.inRoute',D.fl.inRoute,{ph:'KUL 11.10-SUB 12.50'}),'span2')
@@ -999,13 +998,13 @@ function bookingBody(D,editing){
   +'<fieldset><legend>Peserta ('+paxOf(D).length+')</legend><div class="rows">'
   +D.passengers.map((p,i)=>'<div class="rowcard">'+fld('Sapaan',sel('passengers.'+i+'.title',p.title||'',[['','-']].concat(PAXTITLES)))+fld('Nama sesuai paspor (tanpa sapaan)',inp('passengers.'+i+'.name',p.name),'wide2')+fld('Tipe',sel('passengers.'+i+'.type',p.type,PAXT))
     +fld('Harga (kosong = harga paket)','<input data-f="passengers.'+i+'.price" data-nb data-rp type="text" inputmode="numeric" autocomplete="off" value="'+esc(p.price===''||p.price==null?'':dots(Math.round(num(p.price))))+'" placeholder="'+(num(D.pkgPrice)?fnum(D.pkgPrice):'0')+'">')
+    +fld('Harga tiket (internal, tidak di invoice)','<input data-f="passengers.'+i+'.ticket" data-nb data-rp type="text" inputmode="numeric" autocomplete="off" value="'+esc(p.ticket===''||p.ticket==null?'':dots(Math.round(num(p.ticket))))+'" placeholder="0">')
     +fld('No. paspor / KTP',inp('passengers.'+i+'.idNo',p.idNo))+fld('Catatan',inp('passengers.'+i+'.note',p.note,{ph:'Kursi, alergi, dll'}))
     +'<button class="btn sm danger" type="button" data-act="rm-pass" data-i="'+i+'">Hapus</button>'
     +'<details class="pdet"><summary>Paspor dan penerbangan peserta (untuk rekap)</summary><div class="fgrid">'
     +fld('Tanggal lahir',inp('passengers.'+i+'.birth',p.birth,{type:'date'}))+fld('Paspor berlaku sampai',inp('passengers.'+i+'.expiry',p.expiry,{type:'date'}))+fld('Kewarganegaraan',inp('passengers.'+i+'.nat',p.nat,{ph:'INDONESIA'}))
     +fld('Flight berangkat',inp('passengers.'+i+'.flOut',p.flOut,{ph:ph('out')}))+fld('Rute berangkat',inp('passengers.'+i+'.flOutRoute',p.flOutRoute,{ph:ph('outRoute')}))
     +fld('Flight pulang',inp('passengers.'+i+'.flIn',p.flIn,{ph:ph('in')}))+fld('Rute pulang',inp('passengers.'+i+'.flInRoute',p.flInRoute,{ph:ph('inRoute')}))
-    +fld('Harga tiket (internal, kosong = harga booking)','<input data-f="passengers.'+i+'.ticket" data-nb data-rp type="text" inputmode="numeric" autocomplete="off" value="'+esc(p.ticket===''||p.ticket==null?'':dots(Math.round(num(p.ticket))))+'" placeholder="'+(num(D.ticketPrice)?dots(Math.round(num(D.ticketPrice))):'0')+'">')
     +fld('Kode book (PNR)',inp('passengers.'+i+'.pnr',p.pnr,{ph:ph('pnr')}))+fld('Bagasi',inp('passengers.'+i+'.bag',p.bag,{ph:ph('bag')||'0/20KG'}))
     +'</div></details></div>').join('')
   +'</div><div style="margin-top:8px"><button class="btn sm" type="button" data-act="add-pass">+ Tambah peserta</button></div>'
