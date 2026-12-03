@@ -981,7 +981,7 @@ function bookingBody(D,editing){
   +(D.customerId==='__new'?fld('Nama pelanggan / agen baru *',inp('newCust.name',D.newCust.name))+fld('No. HP / WhatsApp',inp('newCust.phone',D.newCust.phone,{type:'tel'}))+fld('Email',inp('newCust.email',D.newCust.email,{type:'email'})):'')
   +'</div></fieldset>'
   +'<fieldset><legend>Paket dan keberangkatan</legend><div class="fgrid">'
-  +fld('Keberangkatan (untuk rekap)','<input type="search" id="depQ" placeholder="Cari tanggal berangkat (mis. 23 des, 23 des 2026, des 2026), nama tour, 7D6N" autocomplete="off" style="margin-bottom:6px">'+sel('departureId',D.departureId||'',[['','Belum dihubungkan']].concat(deps.map(([id,d])=>[id,d.name+(d.departDate?' · '+rangeShort(d.departDate,d.returnDate):'')])),{}).replace('<select','<select data-dep="1"')+'<div class="hint" id="depQn" style="margin-top:4px"></div>','span2')
+  +fld('Keberangkatan (untuk rekap)','<input type="search" id="depQ" placeholder="Cari: 23 des, des 2026, nama tour, 7D6N" autocomplete="off" style="flex:none;width:100%;margin-bottom:6px">'+sel('departureId',D.departureId||'',[['','Belum dihubungkan']].concat(deps.map(([id,d])=>[id,d.name+(d.departDate?' · '+rangeShort(d.departDate,d.returnDate):'')])),{}).replace('<select','<select data-dep="1"')+'<div class="hint" id="depQn" style="margin-top:4px"></div>','span2')
   +(cat.length?fld('Isi harga dari katalog',sel('__pk','',[['','Pilih paket dari katalog']].concat(cat.map(([id,c])=>[id,c.name+' ('+rp(c.price)+')'])),{}).replace('<select','<select data-pkgpick="1"').replace(' data-f="__pk"',''),'span2'):'')
   +'<div class="full" id="qinfo"></div>'
   +fld('Nama paket (judul invoice)',inp('destination',D.destination,{ph:'Contoh: TOUR 3 NEGARA ASIA MALAYSIA – SINGAPORE – THAILAND 7H6M'}),'full')
@@ -2235,7 +2235,7 @@ function depFilter(q){
   sel.innerHTML='<option value="">Belum dihubungkan</option>'+list.map(([id,d])=>'<option value="'+esc(id)+'"'+(id===cur?' selected':'')+'>'+esc(d.name+(d.departDate?' · '+rangeShort(d.departDate,d.returnDate):''))+'</option>').join('');
   sel.value=cur;
   const n=list.filter(([id])=>id!==cur||!act||rkMatch(S.departures[id],P)).length;
-  if(act){sel.size=Math.min(8,list.length+1)}else sel.removeAttribute('size');
+  if(act){sel.size=Math.min(6,list.length+1)}else sel.removeAttribute('size');
   const h=$('#depQn');if(h)h.textContent=act?(n?n+' keberangkatan cocok. Klik salah satu untuk memilih.':'Tidak ada keberangkatan yang cocok.'):'';
 }
 document.addEventListener('input',e=>{if(e.target&&e.target.id==='depQ')depFilter(e.target.value)});
