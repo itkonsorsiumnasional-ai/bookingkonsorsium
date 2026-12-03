@@ -453,8 +453,17 @@ const bookingsArr=()=>Object.entries(S.bookings).map(([id,b])=>({id,b,c:calc(b)}
 const LS='kn-booking-v1';
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({customers:S.customers,catalog:S.catalog,bookings:S.bookings,departures:S.departures,users:S.users,settings:S.settings}))}catch(e){}}
 function loadLocal(){try{const d=JSON.parse(localStorage.getItem(LS)||'null');if(d){S.customers=d.customers||{};S.catalog=d.catalog||{};S.bookings=d.bookings||{};S.departures=d.departures||{};S.users=d.users||{};S.settings=normSet(d.settings)}}catch(e){}}
+const arsipCutoff=()=>{const d=new Date();d.setMonth(d.getMonth()-12);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+/* Kunci arsip: booking yang belum selesai urusannya tidak pernah diarsipkan */
+function bookingArsipKey(b){
+  try{if(b.status!=='cancelled'&&calc(b).balance>0)return '9999-12-31'}catch(e){}
+  const k=b.returnDate||b.departDate||b.invoiceDate||(b.createdAt?new Date(b.createdAt).toISOString().slice(0,10):'')||todayISO();
+  return String(k).slice(0,10);
+}
+const depArchived=d=>{if(!S.arsipOn||!d)return false;const k=d.returnDate||d.departDate;return !!k&&k<arsipCutoff()&&!(S.arsipYears||[]).includes(k.slice(0,4))};
 async function put(col,id,data){
   data=clone(data);
+  if(col==='bookings')data.arsipKey=bookingArsipKey(data);
   if(col==='config')S.settings=normSet(data);else S[col][id]=data;
   if(S.mode==='db')await DBH.doc(col+'/'+id).set(data);else saveLocal();
   sched();
@@ -464,12 +473,15 @@ async function del(col,id){
   if(S.mode==='db')await DBH.doc(col+'/'+id).delete();else saveLocal();
   sched();
 }
-function subscribe(){
+async function subscribe(){
   const timer=setTimeout(()=>{if(!S.loaded){S.slow=true;render()}},10000);
   const cols=COLS.filter(c=>c!=='expenses'||!S.authMode||isAdmin());
   const check=()=>{if(cols.every(c=>S.got[c])&&S.got.config&&!S.loaded){S.loaded=true;clearTimeout(timer)}};
+  try{const a=await DBH.doc('config/arsip').get();S.arsipOn=!!(a&&a.exists&&a.data()&&a.data().ready)}catch(e){S.arsipOn=false}
+  S.arsipBk=S.arsipBk||{};S.arsipYears=S.arsipYears||[];
   cols.forEach(col=>{
-    DBH.collection(col).onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{m[d.id]=d.data()});S[col]=m;S.got[col]=true;check();sched()},e=>{S.err=e&&e.code;S.loaded=true;sched()});
+    const ref=(col==='bookings'&&S.arsipOn)?DBH.collection('bookings').where('arsipKey','>=',arsipCutoff()):DBH.collection(col);
+    ref.onSnapshot(snap=>{const m=col==='bookings'?{...S.arsipBk}:{};snap.docs.forEach(d=>{m[d.id]=d.data()});S[col]=m;S.got[col]=true;check();sched()},e=>{S.err=e&&e.code;S.loaded=true;sched()});
   });
   DBH.doc('config/company').onSnapshot(s=>{S.settings=normSet(s.exists?s.data():{});S.got.config=true;check();sched()},e=>{S.err=e&&e.code;S.loaded=true;sched()});
 }
@@ -808,7 +820,8 @@ function render(force){
   if(!navOK(ui.route))ui.route='dashboard';
   if(ui.route==='pengaturan'&&ui.dirty&&!force)return;
   const V={dashboard:vDashboard,rekap:()=>ui.depId&&S.departures[ui.depId]?vDeparture(ui.depId):vRekap(),booking:()=>ui.bookingId&&S.bookings[ui.bookingId]?vDetail(ui.bookingId):vBookings(),kuota:vKuota,harga:vHarga,invoice:vInvoices,pelanggan:vCustomers,katalog:vCatalog,laporan:vReports,pengguna:vUsers,pengaturan:vSettings};
-  app.innerHTML=shell(V[ui.route]());
+  const abar=(S.arsipOn&&!ui.depId&&!ui.bookingId&&['invoice','rekap','laporan','booking','dashboard'].includes(ui.route))?arsipBar():'';
+  app.innerHTML=shell(abar+V[ui.route]());
   if(ui.route==='pengaturan'){FORM={D:clone(S.settings),settings:true}}
 }
 function updateList(){
@@ -964,7 +977,7 @@ function openBookingForm(id){
 function bookingBody(D,editing){
   const cust=Object.entries(S.customers).sort((a,b)=>a[1].name.localeCompare(b[1].name));
   const cat=Object.entries(S.catalog).sort((a,b)=>a[1].name.localeCompare(b[1].name));
-  const deps=Object.entries(S.departures).sort((a,b)=>(a[1].departDate||'9').localeCompare(b[1].departDate||'9'));
+  const deps=Object.entries(S.departures).filter(([id,dd])=>id===D.departureId||!depArchived(dd)).sort((a,b)=>(a[1].departDate||'9').localeCompare(b[1].departDate||'9'));
   const ph=k=>D.fl[k]||'';
   return '<fieldset><legend>Pelanggan / agen</legend><div class="fgrid">'
   +fld('Pelanggan / agen *',sel('customerId',D.customerId,[['','Pilih pelanggan']].concat(cust.map(([id,c])=>[id,c.name]),[['__new','+ Pelanggan baru']]),{re:1}),D.customerId==='__new'?'':'span2')
@@ -1414,7 +1427,7 @@ function tRekap(){
   const all=Object.entries(S.departures),P=rkParse(ui.q),act=rkActive(P),hit=new Set();
   if(act)all.forEach(([id,d])=>{if(rkMatch(d,P))hit.add(id)});
   const show=id=>!act||hit.has(id);
-  const roots=all.filter(([id])=>groupOf(id)===id).sort((a,b)=>(a[1].departDate||'9').localeCompare(b[1].departDate||'9')||(a[1].name||'').localeCompare(b[1].name||''));
+  const roots=all.filter(([id,dd])=>groupOf(id)===id&&!depArchived(dd)).sort((a,b)=>(a[1].departDate||'9').localeCompare(b[1].departDate||'9')||(a[1].name||'').localeCompare(b[1].name||''));
   let body='',n=0;
   roots.forEach(([id,d])=>{
     const kids=depKids(id).filter(([k])=>show(k));
@@ -1864,6 +1877,7 @@ function vSettings(){
   +fld('Notes untuk program China (dipakai bila Daftar notes = Program China, atau Otomatis dengan format Program China)',txa('notesChn',D.notesChn,6),'full')
   +fld('Syarat & ketentuan (halaman 2 invoice)',txa('terms',D.terms,12),'full')
   +'</div><p class="hint" style="margin:10px 0 0">Format nomor: '+esc(D.invPrefix||'INV-')+(num(D.invStart)||1)+', naik otomatis satu per invoice. Judul bagian berhuruf kapital (mis. SYARAT & KETENTUAN:) otomatis dicetak tebal.</p></div></div>'
+  +(S.mode==='db'&&isAdmin()?'<div class="card"><div class="ch"><h2>Arsip data</h2></div><div class="cb"><p class="hint" style="margin:0 0 10px">Booking dari keberangkatan yang sudah selesai lebih dari 12 bulan tidak dimuat otomatis, jadi aplikasi tetap ringan dan hemat kuota bacaan Firebase. Booking yang belum lunas tidak pernah diarsipkan. Arsip bisa dibuka kapan saja lewat tombol "Muat arsip".</p>'+(S.arsipOn?'<div class="banner">Arsip aktif.</div>':'<button class="btn" data-act="arsip-on"'+(ui.arsipBusy?' disabled':'')+'>Aktifkan arsip</button>')+(ui.arsipMsg?'<p class="hint" style="margin:10px 0 0">'+esc(ui.arsipMsg)+'</p>':'')+'</div></div>':'')
   +'<div class="card"><div class="ch"><h2>Data</h2></div><div class="cb"><div class="row"><button class="btn" data-act="backup">Unduh cadangan (JSON)</button><button class="btn" data-act="restore">Pulihkan dari cadangan</button><button class="btn" data-act="seed">Isi data contoh</button><button class="btn danger" data-act="unseed">Hapus data contoh</button></div><p class="hint" style="margin:10px 0 0">Data contoh ditandai khusus sehingga bisa dihapus tanpa menyentuh data asli. Pulihkan dari cadangan menimpa dokumen dengan ID yang sama.</p></div></div>';
 }
 
@@ -1943,6 +1957,9 @@ document.addEventListener('click',async e=>{
     case 'nav':go(el.dataset.r);break;
     case 'price-apply':{const D=FORM&&FORM.D;if(D){D.priceSrc='';applyPriceAuto(D);FORM.rerender()}break}
     case 'harga-save':saveHarga();break;
+    case 'arsip-load':loadArsip(($('#arsipYear')||{}).value);break;
+    case 'arsip-close':closeArsip();break;
+    case 'arsip-on':aktifkanArsip();break;
     case 'harga-reset':ui.hp={};ui.hMsg='';render(true);break;
     case 'harga-tpl':hargaTemplate();break;
     case 'harga-pick':{const f=$('#hFile');if(f)f.click();break}
@@ -2326,6 +2343,52 @@ document.addEventListener('change',e=>{const t=e.target;if(t&&t.classList&&t.cla
 document.addEventListener('keydown',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('dtxt')&&e.key==='Enter'){e.preventDefault();dateCommit(t)}},true);
 document.addEventListener('click',e=>{const i=e.target;if(i&&i.tagName==='INPUT'&&i.type==='date'&&i.showPicker&&!i.disabled){try{i.showPicker()}catch(_){}}},true);
 dateDecorate();
+
+
+/* ============ Arsip data lama ============ */
+async function loadArsip(year){
+  year=String(year||'').trim();if(!/^\d{4}$/.test(year))return toast('Pilih tahun arsip');
+  if((S.arsipYears||[]).includes(year))return toast('Arsip '+year+' sudah dimuat');
+  ui.arsipBusy=true;render();
+  try{
+    const q=await DBH.collection('bookings').where('arsipKey','>=',year+'-01-01').where('arsipKey','<=',year+'-12-31').get();
+    let n=0;q.docs.forEach(d=>{S.arsipBk[d.id]=d.data();S.bookings[d.id]=d.data();n++});
+    S.arsipYears.push(year);toast('Arsip '+year+' dimuat: '+n+' booking');
+  }catch(e){toast('Gagal memuat arsip: '+((e&&(e.message||e.code))||''))}
+  ui.arsipBusy=false;render();
+}
+function closeArsip(){
+  Object.keys(S.arsipBk||{}).forEach(id=>{const b=S.bookings[id];if(b&&(b.arsipKey||'')<arsipCutoff())delete S.bookings[id]});
+  S.arsipBk={};S.arsipYears=[];render();toast('Arsip ditutup');
+}
+function arsipBar(){
+  if(!S.arsipOn||S.mode!=='db')return '';
+  const cut=arsipCutoff(),yrs=[];for(let y=+cut.slice(0,4);y>=2022;y--)yrs.push(String(y));
+  const open=S.arsipYears||[];
+  return '<div class="banner arsipbar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">'
+    +'<span>Data yang dimuat: <b>'+esc(fmtDate(cut))+'</b> sampai sekarang'+(open.length?' + arsip '+open.map(esc).join(', '):'')+'. Booking lama ada di arsip.</span>'
+    +'<span style="flex:1"></span>'
+    +'<select id="arsipYear" aria-label="Tahun arsip">'+yrs.map(y=>'<option value="'+y+'">'+y+(open.includes(y)?' (dimuat)':'')+'</option>').join('')+'</select>'
+    +'<button class="btn sm" data-act="arsip-load"'+(ui.arsipBusy?' disabled':'')+'>'+(ui.arsipBusy?'Memuat...':'Muat arsip')+'</button>'
+    +(open.length?'<button class="btn sm" data-act="arsip-close">Tutup arsip</button>':'')+'</div>';
+}
+async function aktifkanArsip(){
+  if(!isAdmin()||S.mode!=='db')return;
+  const ids=Object.keys(S.bookings);
+  if(!confirm('Aktifkan arsip?\n\nSemua perangkat harus sudah memakai versi aplikasi terbaru (muat ulang dengan Ctrl+F5). Proses ini menulis ulang '+ids.length+' booking dengan penanda arsip.'))return;
+  ui.arsipBusy=true;ui.arsipMsg='Menyiapkan '+ids.length+' booking...';render();
+  try{
+    for(let i=0;i<ids.length;i+=400){
+      const bt=DBH.batch();
+      ids.slice(i,i+400).forEach(id=>{const b=clone(S.bookings[id]);b.arsipKey=bookingArsipKey(b);S.bookings[id]=b;bt.set(DBH.doc('bookings/'+id),b)});
+      await bt.commit();
+      ui.arsipMsg='Menyiapkan '+Math.min(i+400,ids.length)+' / '+ids.length+'...';render();
+    }
+    await DBH.doc('config/arsip').set({ready:true,at:Date.now(),by:(meU()&&meU().id)||''});
+    S.arsipOn=true;ui.arsipMsg='Arsip aktif. Muat ulang halaman (Ctrl+F5) di semua perangkat agar mulai memakai arsip.';toast('Arsip aktif');
+  }catch(e){ui.arsipMsg='Gagal: '+((e&&(e.message||e.code))||'kesalahan');}
+  ui.arsipBusy=false;render();
+}
 
 /* ============ Mulai ============ */
 (async function boot(){
