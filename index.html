@@ -1069,7 +1069,7 @@ function genCode(){
   for(let k=0;k<200;k++){let s='';for(let i=0;i<5;i++)s+=A[Math.floor(Math.random()*A.length)];if(!used.has(s))return s}
   return 'BK'+Date.now().toString(36).toUpperCase().slice(-5);
 }
-async function saveBooking(){
+async function saveBookingInner(){
   const D=FORM.D,err=m=>{const e=$('#ferr');if(e)e.textContent=m};
   if(!D.customerId)return err('Pilih pelanggan terlebih dahulu.');
   if(D.customerId==='__new'&&!D.newCust.name.trim())return err('Isi nama pelanggan baru.');
@@ -1086,12 +1086,13 @@ async function saveBooking(){
     const rec={...D,customerId:cid,
       items:items.map(i=>({desc:i.desc.trim(),type:i.type,qty:num(i.qty),price:num(i.price),cost:num(i.cost),catId:i.catId||''})),
       passengers:pax.map(p=>{const q={...p,name:((p.title?p.title+' ':'')+p.name.trim()).trim()};delete q.title;if(q.price===''||q.price==null)delete q.price;else q.price=num(q.price);return q})};
-    const id=D.id||uid();
+    const id=D.id||(D._nid=D._nid||uid());
+    delete rec._nid;delete rec._inv;delete rec.saving;
     delete rec.newCust;delete rec.dp;delete rec.id;
     rec.destination=tourTitle(rec)||rec.destination;
     rec.code=(D.code||'').trim().toUpperCase()||genCode();
     if(!D.id){
-      rec.invoiceNo=await allocInvoiceNo(rec.invoiceDate);rec.createdAt=Date.now();rec.payments=[];{const m=stamp();rec.createdBy=m.by;rec.createdByName=m.byName}
+      rec.invoiceNo=D._inv||(D._inv=await allocInvoiceNo(rec.invoiceDate));rec.createdAt=Date.now();rec.payments=[];{const m=stamp();rec.createdBy=m.by;rec.createdByName=m.byName}
       if(D.dp&&num(D.dp.amount)>0&&rec.status==='draft')rec.status='confirmed';
       if(D.dp&&num(D.dp.amount)>0)rec.payments.push({id:uid(),date:D.dp.date||rec.invoiceDate,method:D.dp.method,amount:num(D.dp.amount),ref:D.dp.ref||'',note:'Pembayaran awal / DP'});
     }
@@ -1110,6 +1111,17 @@ async function saveBooking(){
   });
 }
 
+
+/* Cegah klik ganda: satu simpan pada satu waktu, tombol dikunci selama proses */
+async function guardedSave(fn){
+  const f=FORM;if(!f||f.saving)return;f.saving=true;
+  const bs=[...document.querySelectorAll('.modal .sf .btn,.sf .btn')];const was=bs.map(b=>b.disabled);bs.forEach(b=>{b.disabled=true});
+  try{await fn()}finally{f.saving=false;bs.forEach((b,i)=>{if(b.isConnected)b.disabled=was[i]})}
+}
+const saveBooking=(...a)=>guardedSave(()=>saveBookingInner(...a));
+const savePay=(...a)=>guardedSave(()=>savePayInner(...a));
+const saveVoid=(...a)=>guardedSave(()=>saveVoidInner(...a));
+
 /* ============ Pembayaran ============ */
 function openPayForm(id){
   const b=S.bookings[id],c=calc(b);
@@ -1121,7 +1133,7 @@ function openPayForm(id){
   +fld('No. referensi / bukti transfer',inp('ref',''),'span2')+fld('Catatan',inp('note',''),'full')
   +'</div></div><div class="sf"><span class="err" id="ferr"></span><button class="btn" data-act="close">Batal</button><button class="btn primary" data-act="save-pay" data-id="'+id+'">Simpan pembayaran</button></div>');
 }
-async function savePay(id){
+async function savePayInner(id){
   const D=FORM.D,amt=num(D.amount);
   if(amt<=0){$('#ferr').textContent='Isi jumlah lebih dari 0.';return}
   if(!D.date){$('#ferr').textContent='Tanggal wajib diisi.';return}
@@ -1731,7 +1743,8 @@ async function onFbUser(u){
     const ps=await DBH.doc('users/'+u.uid).get();
     if(ps.exists){
       if(ps.data().active===false){S.authState='blocked';S.authMsg='Akun Anda dinonaktifkan. Hubungi admin.'}
-      else{AUTH.id=u.uid;S.authState='ok';if(!_subStarted){_subStarted=true;subscribe()}}
+      else{AUTH.id=u.uid;S.authState='ok';if(!_subStarted){_subStarted=true;subscribe()}
+        try{const k='kn-llog:'+u.uid,t=+localStorage.getItem(k)||0;if(Date.now()-t>30*60*1000){localStorage.setItem(k,String(Date.now()));DBH.doc('users/'+u.uid).set({...ps.data(),lastLogin:Date.now()}).catch(()=>{})}}catch(e){}}
     }else{
       const st=await DBH.doc('meta/setup').get();
       if(st.exists){S.authState='blocked';S.authMsg='Akun ini belum didaftarkan di aplikasi. Minta admin menambahkan email Anda di menu Pengguna.'}
@@ -2130,7 +2143,7 @@ function openVoidForm(id){
   openModal('<div class="sh"><h2>Void invoice '+esc(b.invoiceNo)+'</h2><button class="x" data-act="close" aria-label="Tutup">&times;</button></div><div class="sb"><p class="hint">Void bersifat permanen. Nomor invoice tidak bisa dipakai lagi, kursi dikembalikan ke kuota, dan invoice tidak dihitung di laporan. Invoice yang sudah di-Void tidak bisa dihidupkan kembali, buat invoice baru bila perlu.</p><div class="fgrid">'
   +fld('Alasan Void *',txa('reason','',3),'full')+'</div></div><div class="sf"><span class="err" id="ferr"></span><button class="btn" data-act="close">Batal</button><button class="btn danger" data-act="void-save" data-id="'+id+'">Void invoice</button></div>');
 }
-async function saveVoid(id){
+async function saveVoidInner(id){
   const reason=String((FORM&&FORM.D.reason)||'').trim();
   if(reason.length<3){$('#ferr').textContent='Alasan Void wajib diisi.';return}
   await safe(async()=>{
