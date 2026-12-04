@@ -799,6 +799,7 @@ document.addEventListener('input',e=>{
 function overdueCount(){return bookingsArr().filter(x=>x.b.status!=='cancelled'&&x.c.balance>0&&x.b.dueDate&&x.b.dueDate<todayISO()).length}
 function bkBanner(){
   if(!isAdmin()||!Object.keys(S.bookings).length||ui.route==='pengaturan')return '';
+  const nm=String((meU()&&meU().name)||'').toLowerCase();if(!(nm.includes('irfhan')&&nm.includes('hakim')))return ''; /* pengingat cadangan hanya untuk Irfhan Hakim */
   let t=0;try{t=+localStorage.getItem('kn-lastbackup')||0}catch(e){}
   const d=t?Math.floor((Date.now()-t)/864e5):null;if(d!==null&&d<7)return '';
   return '<div class="banner" style="margin-bottom:14px">'+(d===null?'Belum ada cadangan data yang diunduh dari perangkat ini.':'Cadangan data terakhir '+d+' hari lalu.')+' <button class="btn sm" data-act="backup">Unduh cadangan</button></div>'
