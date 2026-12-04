@@ -1592,7 +1592,12 @@ function meU(){const u=AUTH.id&&S.users[AUTH.id];return u&&u.active!==false?u:nu
 const isAdmin=()=>{const u=meU();return !!u&&u.role==='admin'};
 function setSess(id){AUTH.id=id;try{id?sessionStorage.setItem('kn-sess',id):sessionStorage.removeItem('kn-sess')}catch(e){}}
 const ADMIN_ONLY=['pengaturan','pengguna','laporan'];
-const navOK=k=>isAdmin()||!ADMIN_ONLY.includes(k);
+/* Laporan keuangan: hanya master admin (Irfhan Hakim) dan 1 orang yang ditunjuk master */
+const FIN_ONLY=['laporan','labarugi','neraca'];
+const isMasterName=n=>{n=String(n||'').toLowerCase();return n.includes('irfhan')&&n.includes('hakim')};
+const isMaster=()=>{const u=meU();return !!u&&u.role==='admin'&&isMasterName(u.name)};
+const finOK=()=>{const u=meU();return isMaster()||(!!u&&u.finance===true)};
+const navOK=k=>FIN_ONLY.includes(k)?finOK():(isAdmin()||!ADMIN_ONLY.includes(k));
 const stamp=()=>{const u=meU();return u?{by:AUTH.id,byName:u.name||u.username}:{by:'',byName:''}};
 const ROLE_L={admin:'Admin',staff:'Staf'};
 const usernameOK=s=>/^[a-z0-9._-]{3,30}$/.test(s);
@@ -1644,7 +1649,7 @@ function vUsers(){
 }
 function openUserForm(id){
   const u=id?S.users[id]:null;
-  const D=u?{name:u.name,username:u.username,role:u.role,active:u.active===false?'0':'1',pw:''}:{name:'',username:'',role:'staff',active:'1',pw:''};
+  const D=u?{name:u.name,username:u.username,role:u.role,active:u.active===false?'0':'1',pw:'',finance:u.finance===true?'1':'0'}:{name:'',username:'',role:'staff',active:'1',pw:'',finance:'0'};
   if(S.authMode)D.email=u?u.email||'':'';
   FORM={D,modal:true};
   openModal('<div class="sh"><h2>'+(u?'Ubah pengguna':'Pengguna baru')+'</h2><button class="x" data-act="close" aria-label="Tutup">&times;</button></div><div class="sb"><div class="fgrid">'
@@ -1653,6 +1658,7 @@ function openUserForm(id){
   +fld('Peran',sel('role',D.role,[['staff','Staf'],['admin','Admin']]))
   +(S.authMode?(u?'<div class="fld"><span>Password</span><button class="btn" type="button" data-act="user-reset" data-id="'+id+'">Kirim email reset password</button></div>':fld('Password awal * (min. 6 karakter)',inp('pw','',{type:'password'}))):fld(u?'Password baru (kosongkan jika tidak diganti)':'Password * (min. 6 karakter)',inp('pw','',{type:'password'})))
   +fld('Status',sel('active',D.active,[['1','Aktif'],['0','Nonaktif (tidak bisa masuk)']]))
+  +(isMaster()&&!(u&&isMasterName(u.name))?fld('Akses laporan keuangan (Laporan, Laba Rugi, Neraca)',sel('finance',D.finance,[['0','Tidak'],['1','Ya (hanya 1 orang)']])):'')
   +'</div></div><div class="sf"><span class="err" id="ferr"></span>'+(u&&id!==AUTH.id?'<button class="btn danger" data-act="user-del" data-id="'+id+'" style="margin-right:auto">Hapus</button>':'')+'<button class="btn" data-act="close">Batal</button><button class="btn primary" data-act="user-save" data-id="'+(id||'')+'">Simpan</button></div>');
 }
 async function saveUser(id){
@@ -1672,6 +1678,10 @@ async function saveUser(id){
     if(id&&D.pw&&D.pw.length<6)return err('Password minimal 6 karakter.');
   }
   const active=D.active!=='0';
+  if(!isMaster()){
+    if(isMasterName(name))return err('Nama ini khusus master admin.');
+    if(id&&S.users[id]&&isMasterName(S.users[id].name))return err('Akun master admin hanya bisa diubah oleh master admin.');
+  }
   if(id&&(D.role!=='admin'||!active)){
     const others=Object.entries(S.users).filter(([k,x])=>k!==id&&x.role==='admin'&&x.active!==false);
     if(S.users[id].role==='admin'&&!others.length)return err('Harus ada minimal satu admin aktif.');
@@ -1679,6 +1689,7 @@ async function saveUser(id){
   if(id===AUTH.id&&!active)return err('Anda tidak bisa menonaktifkan akun sendiri.');
   await safe(async()=>{
     const old=id?S.users[id]:{createdAt:Date.now()};let rec={...old,name,username:un,role:D.role,active};
+    if(isMaster()&&D.finance!==undefined&&!isMasterName(name)){rec.finance=D.finance==='1';if(rec.finance){for(const [k,x] of Object.entries(S.users)){if(k!==id&&x.finance===true&&!isMasterName(x.name))await put('users',k,{...x,finance:false})}}}
     let nid=id;
     if(S.authMode){
       rec.email=em;delete rec.hash;delete rec.salt;
