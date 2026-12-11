@@ -345,6 +345,7 @@ function rangeShort(a,z){
   return pad(A.d)+' '+MON3[A.m]+' '+A.y+'-'+pad(Z.d)+' '+MON3[Z.m]+' '+Z.y;
 }
 const durCode=(a,z)=>{if(!a||!z)return '';const n=diffDays(z,a);return n>=0?(n+1)+'D'+n+'N':''};
+const isExt=(b,p)=>!!(p&&p.retDate&&b.returnDate&&p.retDate>b.returnDate);
 const extLines=b=>{const gr=b.returnDate||'',m={};paxOf(b).forEach(p=>{if(p.retDate&&p.retDate!==gr&&gr){(m[p.retDate]=m[p.retDate]||[]).push((p.name||'').trim())}});return Object.keys(m).sort().map(d=>(d>gr?'EXTEND':'PULANG')+' '+m[d].join(', ')+' s/d '+fmtDate(d))};
 const routeLines=b=>{const L=[];if(b.returnCity&&b.returnCity.trim())L.push('Return '+b.returnCity.trim());if(b.routeGo&&b.routeGo.trim())L.push('Berangkat: '+b.routeGo.trim());if(b.routeBack&&b.routeBack.trim())L.push('Pulang: '+b.routeBack.trim());return L};
 const periodText=b=>(b.periodText&&b.periodText.trim())?b.periodText.trim():rangeText(b.departDate,b.returnDate);
@@ -932,7 +933,7 @@ function vDetail(id){
   +(nb?'<div class="banner" style="background:var(--red-soft);color:var(--red);margin-bottom:12px"><b>INVOICE VOID</b> &middot; nomor '+esc(b.invoiceNo)+' tidak berlaku dan tidak dapat dipakai lagi.'+(b.voidReason?'<br>Alasan: '+esc(b.voidReason):'')+(b.voidByName?'<br>Di-void oleh '+esc(b.voidByName)+(b.voidAt?' pada '+new Date(b.voidAt).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'}):''):'')+'</div>':'')
   +'<div class="detail-grid"><div class="main">'
   +'<div class="card"><div class="ch"><h2>Perjalanan</h2><div class="row">'+pill(b.status,BSTAT[b.status])+pill(p.k,p.l)+'</div></div><div class="cb"><div class="kv">'
-  +'<div><small>Paket / tujuan</small>'+esc(tourTitle(b)||'-')+(b.pkgNote?'<div class="small mut">'+esc(b.pkgNote)+'</div>':'')+extLines(b).map(l=>'<div class="small"><b>'+esc(l)+'</b></div>').join('')+'</div><div><small>Periode</small>'+esc(periodText(b))+(b.startCity?'<div class="small mut">Start '+esc(b.startCity)+'</div>':'')+routeLines(b).map(l=>'<div class="small mut">'+esc(l)+'</div>').join('')+'</div><div><small>Jenis</small>'+esc(b.tripType||'-')+'</div>'
+  +'<div><small>Paket / tujuan</small>'+esc(tourTitle(b)||'-')+(b.pkgNote?'<div class="small mut">'+esc(b.pkgNote)+'</div>':'')+'</div><div><small>Periode</small>'+esc(periodText(b))+(b.startCity?'<div class="small mut">Start '+esc(b.startCity)+'</div>':'')+routeLines(b).map(l=>'<div class="small mut">'+esc(l)+'</div>').join('')+'</div><div><small>Jenis</small>'+esc(b.tripType||'-')+'</div>'
   +'<div><small>Keberangkatan (rekap)</small>'+(dep?'<button class="linkbtn" data-act="goto-dep" data-id="'+b.departureId+'">'+esc(dep.name)+' &rarr;</button>':'<span class="mut">Belum dihubungkan</span>')+'</div>'
   +'<div><small>Pelanggan / agen</small>'+esc(cu.name||'-')+'<div class="small mut">'+esc([cu.phone,cu.email].filter(Boolean).join(' · '))+'</div></div><div><small>Sales</small>'+esc(b.sales||'-')+'</div><div><small>Dibuat oleh</small>'+esc(b.createdByName||'-')+(b.createdAt?'<div class="small mut">'+new Date(b.createdAt).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})+'</div>':'')+'</div>'+(b.updatedByName?'<div><small>Terakhir diubah oleh</small>'+esc(b.updatedByName)+(b.updatedAt?'<div class="small mut">'+new Date(b.updatedAt).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})+'</div>':'')+'</div>':'')+'<div><small>Tanggal invoice</small>'+fmtDate(b.invoiceDate)+'</div><div><small>Jatuh tempo / pelunasan</small>'+fmtDate(b.dueDate)+'</div></div>'
   +(b.notes?'<p class="small mut" style="margin:14px 0 0;white-space:pre-line">'+esc(b.notes)+'</p>':'')+'</div></div>'
@@ -1216,13 +1217,14 @@ function invoiceHTML(id){
   const proforma=b.status==='draft',pax=paxOf(b),priced=isPaxPriced(b);
   const stamp=b.status==='cancelled'?'<div class="p-stamp bad">VOID</div>':'';
   const title=tourTitle(b)||'-';
-  const prs=pax.length?pax:[null];
+  const prs=pax.length?pax:[null],anyExt=pax.some(p=>isExt(b,p));
   let rows='';
   prs.forEach((p,i)=>{
     const pr=p?pxPrice(b,p):0;
     rows+='<tr>'+(i===0?'<td class="top" rowspan="'+prs.length+'">'+pax.length+' Pax</td>':'')
       +'<td class="nm">'+(p?(i+1)+'.'+esc(p.name.trim()):'-')+'</td>'
-      +(i===0?'<td class="c" rowspan="'+prs.length+'">'+esc(periodText(b))+(b.startCity&&b.startCity.trim()?'<div style="margin-top:4px">Start '+esc(b.startCity.trim())+'</div>':'')+routeLines(b).map(l=>'<div style="margin-top:3px">'+esc(l)+'</div>').join('')+'</td><td class="ds" rowspan="'+prs.length+'">'+esc(title)+(b.pkgNote?'<small>'+esc(b.pkgNote)+'</small>':'')+extLines(b).map(l=>'<small><b>'+esc(l)+'</b></small>').join('')+'</td>':'')
+      +(i===0?'<td class="c" rowspan="'+prs.length+'">'+esc(periodText(b))+(b.startCity&&b.startCity.trim()?'<div style="margin-top:4px">Start '+esc(b.startCity.trim())+'</div>':'')+routeLines(b).map(l=>'<div style="margin-top:3px">'+esc(l)+'</div>').join('')+'</td>':'')
+      +(i===0?'<td class="ds" rowspan="'+prs.length+'">'+esc(title)+(b.pkgNote?'<small>'+esc(b.pkgNote)+'</small>':'')+'</td>':'')
       +'<td class="r">'+(p&&priced?fnum(pr):'')+'</td><td class="c">'+(p&&priced?1:'')+'</td><td class="r">'+(p&&priced?fnum(pr):'')+'</td></tr>';
   });
   (b.items||[]).forEach(i=>{rows+='<tr><td></td><td>'+esc(i.desc)+'</td><td></td><td></td><td class="r">'+fnum(i.price)+'</td><td class="c">'+num(i.qty)+'</td><td class="r">'+fnum(num(i.qty)*num(i.price))+'</td></tr>'});
@@ -1283,7 +1285,7 @@ function invoiceText(id){
   const b=S.bookings[id],c=calc(b),st=S.settings;
   const L=['*'+'INVOICE'+' '+st.name+'*',b.invoiceNo+' · Kode '+b.code,'',
     'Kepada: '+custName(b.customerId),'Paket: '+(tourTitle(b)||'-')];
-  const per=periodText(b);if(per&&per!=='-')L.push('Periode: '+per+(b.startCity&&b.startCity.trim()?' (Start '+b.startCity.trim()+')':''));routeLines(b).forEach(l=>L.push(l));extLines(b).forEach(l=>L.push(l));
+  const per=periodText(b);if(per&&per!=='-')L.push('Periode: '+per+(b.startCity&&b.startCity.trim()?' (Start '+b.startCity.trim()+')':''));routeLines(b).forEach(l=>L.push(l));
   L.push('','Rincian:');
   const pax=paxOf(b);
   if(isPaxPriced(b)){
