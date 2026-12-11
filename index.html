@@ -394,7 +394,7 @@ function stdTour(text,n){
   const t=String(text||'').toUpperCase();
   const is3=/\b3\s*NEGARA\b|THAILAND|HAT\s?YAI|HATYAI|BANGKOK|PATTAYA/.test(t);
   const is2=!is3&&/\b2\s*NEGARA\b|MALAYSIA\s*[-\u2013]\s*SINGAPORE/.test(t);
-  if(is3){if(n===6)return T_37;if(n===7)return T_38;if(/BANGKOK|PATTAYA/.test(t))return T_38;if(/HAT\s?YAI|HATYAI/.test(t))return T_37;return null}
+  if(is3){const hy=/HAT\s?YAI|HATYAI/.test(t),bk=/BANGKOK|PATTAYA/.test(t);if(hy&&!bk)return T_37;if(bk&&!hy)return T_38;if(n===6)return T_37;if(n===7)return T_38;return null}
   if(is2){if(n===3)return T_24;if(n===4)return T_25;return null}
   return null;
 }
@@ -402,7 +402,7 @@ function tourTitle(b){
   const dep=b&&b.departureId&&S.departures[b.departureId];
   const a=(b&&b.departDate)||(dep&&dep.departDate),z=(b&&b.returnDate)||(dep&&dep.returnDate);
   const n=a&&z?diffDays(z,a):null;
-  return stdTour(((b&&b.destination)||'')+' '+((dep&&dep.name)||''),n)||(b&&b.destination)||'';
+  return (dep&&stdTour(dep.name||'',n))||stdTour(((b&&b.destination)||'')+' '+((dep&&dep.name)||''),n)||(b&&b.destination)||'';
 }
 const discDetail=b=>{if(b.discMode==='after')return '';const n=paxNB(b).length,p=num(b.discPerPax);return p&&n?' ('+n+' x '+rp(p)+')':''};
 const pctS=v=>String(num(v)).replace('.',',');
