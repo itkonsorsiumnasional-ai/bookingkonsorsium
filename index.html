@@ -1224,7 +1224,7 @@ function invoiceHTML(id){
     rows+='<tr>'+(i===0?'<td class="top" rowspan="'+prs.length+'">'+pax.length+' Pax</td>':'')
       +'<td class="nm">'+(p?(i+1)+'.'+esc(p.name.trim()):'-')+'</td>'
       +(i===0?'<td class="c" rowspan="'+prs.length+'">'+esc(periodText(b))+(b.startCity&&b.startCity.trim()?'<div style="margin-top:4px">Start '+esc(b.startCity.trim())+'</div>':'')+routeLines(b).map(l=>'<div style="margin-top:3px">'+esc(l)+'</div>').join('')+'</td>':'')
-      +(i===0?'<td class="ds" rowspan="'+prs.length+'">'+esc(title)+(b.pkgNote?'<small>'+esc(b.pkgNote)+'</small>':'')+'</td>':'')
+      +(i===0?'<td class="ds" rowspan="'+prs.length+'">'+esc(title)+(b.pkgNote?'<small>'+esc(b.pkgNote)+'</small>':'')+(anyExt&&!/extend/i.test(b.pkgNote||'')?'<div style="margin-top:6px;font-weight:600">Sudah termasuk extend hotel&amp;transport</div>':'')+'</td>':'')
       +'<td class="r">'+(p&&priced?fnum(pr):'')+'</td><td class="c">'+(p&&priced?1:'')+'</td><td class="r">'+(p&&priced?fnum(pr):'')+'</td></tr>';
   });
   (b.items||[]).forEach(i=>{rows+='<tr><td></td><td>'+esc(i.desc)+'</td><td></td><td></td><td class="r">'+fnum(i.price)+'</td><td class="c">'+num(i.qty)+'</td><td class="r">'+fnum(num(i.qty)*num(i.price))+'</td></tr>'});
