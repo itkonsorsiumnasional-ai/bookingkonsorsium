@@ -688,7 +688,7 @@ function xPassRow(wb,s,r,no,x,col,tk){
   wb.set(s,r,6,x.nat,xT);
   const fs=f=>f&&col[f]?{al:'center',bd:'thin',b:1,fill:col[f]}:xT;
   wb.set(s,r,7,x.flOut,fs(x.flOut));wb.set(s,r,8,x.flOutRoute,fs(x.flOut));
-  wb.set(s,r,9,x.flIn,fs(x.flIn));wb.set(s,r,10,x.flInRoute,fs(x.flIn));
+  wb.set(s,r,9,x.flIn,fs(x.flIn));wb.set(s,r,10,(x.flInRoute||'')+(x.ext?((x.flInRoute?' | ':'')+(x.extLate?'EXTEND ':'PULANG ')+fmtDate(x.retDate).toUpperCase()):''),fs(x.flIn));
   wb.set(s,r,11,x.pnr,xT);wb.set(s,r,12,x.bag,xT);wb.set(s,r,13,x.agent,xT);if(tk)wb.set(s,r,14,x.tl?'':(num(x.ticket)||''),{...xT,nf:3});
 }
 function xInfo(id){
@@ -960,7 +960,7 @@ function vDetail(id){
 /* ============ Form booking ============ */
 const PAXTITLES=['MR','MRS','MS'];
 const splitTitle=p=>{const m=String(p.name||'').trim().match(/^(MRS|MR|MS)\.?\s+(.*)$/i);if(m&&!p.title)return {...p,title:m[1].toUpperCase(),name:m[2]};return p.title?{...p,name:String(p.name||'').replace(new RegExp('^'+p.title+'\\.?\\s+','i'),'')}:p};
-const blankPax=()=>({pid:uid(),title:'',name:'',type:'Dewasa',idNo:'',price:'',note:'',birth:'',expiry:'',nat:'',flOut:'',flOutRoute:'',flIn:'',flInRoute:'',pnr:'',bag:'',ticket:''});
+const blankPax=()=>({pid:uid(),title:'',name:'',type:'Dewasa',idNo:'',price:'',note:'',birth:'',expiry:'',nat:'',flOut:'',flOutRoute:'',flIn:'',flInRoute:'',pnr:'',bag:'',ticket:'',retDate:''});
 const blankFl=()=>({out:'',outRoute:'',in:'',inRoute:'',pnr:'',bag:''});
 function newBooking(){
   const t=todayISO(),st=S.settings;
@@ -1027,6 +1027,7 @@ function bookingBody(D,editing){
     +fld('Tanggal lahir',inp('passengers.'+i+'.birth',p.birth,{type:'date'}))+fld('Paspor berlaku sampai',inp('passengers.'+i+'.expiry',p.expiry,{type:'date'}))+fld('Kewarganegaraan',inp('passengers.'+i+'.nat',p.nat,{ph:'INDONESIA'}))
     +fld('Flight berangkat',inp('passengers.'+i+'.flOut',p.flOut,{ph:ph('out')}))+fld('Rute berangkat',inp('passengers.'+i+'.flOutRoute',p.flOutRoute,{ph:ph('outRoute')}))
     +fld('Flight pulang',inp('passengers.'+i+'.flIn',p.flIn,{ph:ph('in')}))+fld('Rute pulang',inp('passengers.'+i+'.flInRoute',p.flInRoute,{ph:ph('inRoute')}))
+    +fld('Tanggal pulang tamu (isi jika extend / beda dari grup)',inp('passengers.'+i+'.retDate',p.retDate||'',{type:'date'}))
     +fld('Kode book (PNR)',inp('passengers.'+i+'.pnr',p.pnr,{ph:ph('pnr')}))+fld('Bagasi',inp('passengers.'+i+'.bag',p.bag,{ph:ph('bag')||'0/20KG'}))
     +'</div></details></div>').join('')
   +'</div><div style="margin-top:8px"><button class="btn sm" type="button" data-act="add-pass">+ Tambah peserta</button></div>'
@@ -1312,12 +1313,14 @@ function depBookings(depId){
     .sort((x,y)=>(x.b.invoiceDate||'').localeCompare(y.b.invoiceDate||'')||(x.b.createdAt||0)-(y.b.createdAt||0));
 }
 function paxRow(bid,b,p,key){
-  return {key,bid,tl:false,name:(p.name||'').trim(),idNo:p.idNo||'',birth:p.birth||'',expiry:p.expiry||'',nat:(p.nat||'').trim()||'INDONESIA',
+  return {retDate:p.retDate||'',key,bid,tl:false,name:(p.name||'').trim(),idNo:p.idNo||'',birth:p.birth||'',expiry:p.expiry||'',nat:(p.nat||'').trim()||'INDONESIA',
     flOut:pv(b,p,'flOut'),flOutRoute:pv(b,p,'flOutRoute'),flIn:pv(b,p,'flIn'),flInRoute:pv(b,p,'flInRoute'),pnr:pv(b,p,'pnr'),bag:pv(b,p,'bag'),agent:agentName(b),type:p.type||'',ticket:(p.ticket===''||p.ticket==null)?num(b.ticketPrice):num(p.ticket)};
 }
 function depPax(depId){
   const rows=[];
   depBookings(depId).forEach(({id,b})=>(b.passengers||[]).forEach((p,i)=>{if((p.name||'').trim())rows.push(paxRow(id,b,p,paxKey(id,p,i)))}));
+  const gr=(S.departures[depId]||{}).returnDate||'';
+  rows.forEach(r=>{r.retDate=r.retDate||'';r.ext=!!(r.retDate&&gr&&r.retDate!==gr);r.extLate=r.ext&&r.retDate>gr});
   return rows;
 }
 function tlRow(dep){
@@ -1471,6 +1474,7 @@ function vRekap(){
 function vDeparture(id){
   const d=S.departures[id],rows=depPax(id),tl=tlRow(d),s=depStats(id),plan=roomPlan(d,rows),col=flightColors(rows.concat(tl?[tl]:[]));
   const per=rangeText(d.departDate,d.returnDate),dur=durCode(d.departDate,d.returnDate),bks=depBookings(id);
+  const nExt=rows.filter(r=>r.ext).length,shown=ui.extOnly?rows.filter(r=>r.ext):rows;
   const roomOf={};plan.groups.forEach(g=>g.rows.forEach((r,i)=>{roomOf[r.key]={type:g.room.type,first:i===0,fam:g.room.family}}));
   const fc=f=>f&&col[f]?' style="background:'+hex(col[f])+'"':'';
   const prow=(r,n)=>{
@@ -1478,7 +1482,7 @@ function vDeparture(id){
     return '<tr'+(r.tl?' class="tlrow"':'')+'><td class="c">'+n+'</td><td class="strong">'+esc(r.name)+'</td>'
     +'<td>'+(r.idNo?esc(r.idNo):'<span class="miss">belum ada</span>')+'</td><td class="c">'+(r.birth?fmtDate(r.birth):'<span class="mut">-</span>')+'</td>'
     +'<td class="c">'+(r.expiry?fmtDate(r.expiry)+(expWarn(d,r)?'<span class="warnx">kurang dari 6 bulan</span>':''):'<span class="mut">-</span>')+'</td><td class="c">'+esc(r.nat)+'</td>'
-    +'<td class="fl"'+fc(r.flOut)+'>'+esc(r.flOut)+'</td><td class="fl"'+fc(r.flOut)+'>'+esc(r.flOutRoute)+'</td><td class="fl"'+fc(r.flIn)+'>'+esc(r.flIn)+'</td><td class="fl"'+fc(r.flIn)+'>'+esc(r.flInRoute)+'</td>'
+    +'<td class="fl"'+fc(r.flOut)+'>'+esc(r.flOut)+'</td><td class="fl"'+fc(r.flOut)+'>'+esc(r.flOutRoute)+'</td><td class="fl"'+fc(r.flIn)+'>'+esc(r.flIn)+(r.ext?'<div><span class="pill '+(r.extLate?'draft':'unpaid')+'" style="white-space:nowrap">'+(r.extLate?'EXTEND':'PULANG BEDA')+' '+esc(fmtDate(r.retDate))+'</span></div>':'')+'</td><td class="fl"'+fc(r.flIn)+'>'+esc(r.flInRoute)+'</td>'
     +'<td class="c">'+esc(r.pnr)+'</td><td class="c">'+esc(r.bag)+'</td>'
     +'<td>'+(r.bid?'<button class="linkbtn" data-act="open" data-id="'+r.bid+'">'+esc(r.agent)+'</button>':'')+'</td>'
     +'<td class="c">'+(rm?'<span class="rtag" style="background:'+hex(ROOM_COL[rm.type]||'ddd')+'">'+esc(rm.type)+'</span>':(r.tl?'':'<span class="mut">-</span>'))+'</td><td class="r">'+(r.tl||!num(r.ticket)?'<span class="mut">-</span>':fnum(r.ticket))+'</td></tr>';
@@ -1494,8 +1498,8 @@ function vDeparture(id){
   +'<div class="kpis"><div class="card kpi"><small>Peserta</small><b class="num">'+s.n+'</b><span>'+(tl?'+ 1 tour leader':'tour leader belum diisi')+'</span></div><div class="card kpi"><small>Booking / agen</small><b class="num">'+s.bk+'</b></div><div class="card kpi"><small>Total tagihan</small><b class="num">'+rp(s.total)+'</b><span>diterima '+rp(s.paid)+'</span></div><div class="card kpi"><small>Sisa pembayaran</small><b class="num">'+rp(s.bal)+'</b></div></div>'
   +(d.notes?'<div class="banner">'+esc(d.notes)+'</div>':'')
   +quotaCard(id)
-  +'<div class="card"><div class="ch"><h2>Daftar paspor dan penerbangan</h2><span class="hint">Warna sama = penerbangan sama</span></div>'
-  +(rows.length||tl?'<div class="tablewrap"><table class="t rk"><thead><tr><th class="c">No</th><th>Nama</th><th>No paspor</th><th class="c">Tgl lahir</th><th class="c">Expired</th><th class="c">Nationality</th><th class="c">Flight</th><th class="c">Berangkat</th><th class="c">Flight</th><th class="c">Pulang</th><th class="c">Kode book</th><th class="c">Bagasi</th><th>Agent</th><th class="c">Kamar</th><th class="r">Harga tiket</th></tr></thead><tbody>'+rows.map((r,i)=>prow(r,i+1)).join('')+(tl?prow(tl,'TL'):'')+'<tr class="tktot"><td colspan="14" class="r strong">Total harga tiket ('+rows.length+' pax), internal</td><td class="r strong">'+fnum(rows.reduce((a,x)=>a+num(x.ticket),0))+'</td></tr></tbody></table></div>'
+  +'<div class="card"><div class="ch"><h2>Daftar paspor dan penerbangan</h2><span class="hint">Warna sama = penerbangan sama</span><span style="flex:1"></span><label class="small" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="extOnly" '+(ui.extOnly?'checked':'')+'> Hanya tamu extend / pulang beda ('+nExt+')</label></div>'
+  +(rows.length||tl?'<div class="tablewrap"><table class="t rk"><thead><tr><th class="c">No</th><th>Nama</th><th>No paspor</th><th class="c">Tgl lahir</th><th class="c">Expired</th><th class="c">Nationality</th><th class="c">Flight</th><th class="c">Berangkat</th><th class="c">Flight</th><th class="c">Pulang</th><th class="c">Kode book</th><th class="c">Bagasi</th><th>Agent</th><th class="c">Kamar</th><th class="r">Harga tiket</th></tr></thead><tbody>'+shown.map((r,i)=>prow(r,i+1)).join('')+(tl&&!ui.extOnly?prow(tl,'TL'):'')+'<tr class="tktot"><td colspan="14" class="r strong">Total harga tiket ('+shown.length+' pax), internal</td><td class="r strong">'+fnum(shown.reduce((a,x)=>a+num(x.ticket),0))+'</td></tr></tbody></table></div>'
     :'<div class="empty"><h3>Belum ada peserta</h3>Hubungkan booking ke keberangkatan ini lewat form booking (pilih "Keberangkatan"), lalu isi data paspor dan penerbangan tiap peserta.</div>')+'</div>'
   +'<div class="cols"><div class="card"><div class="ch"><h2>Keberangkatan (penerbangan pergi)</h2></div><div class="cb stack" style="gap:8px">'+chips(gOut)+'</div></div><div class="card"><div class="ch"><h2>Kepulangan</h2></div><div class="cb stack" style="gap:8px">'+chips(gIn)+'</div></div></div>'
   +'<div class="card"><div class="ch"><h2>Rooming list</h2><button class="btn sm primary" data-act="rooms" data-id="'+id+'">Atur kamar</button></div>'
@@ -2076,6 +2080,7 @@ document.addEventListener('change',async e=>{
   else if(t.id==='fPay'){ui.fPay=t.value;updateList()}
   else if(t.id==='fBy'){ui.fBy=t.value;updateList()}
   else if(t.id==='fCat'){ui.fCat=t.value;updateList()}
+  else if(t.id==='extOnly'){ui.extOnly=t.checked;render(true)}
   else if(t.id==='iFrom'||t.id==='iTo'){ui[t.id]=t.value;updateList()}
   else if(t.id==='kFrom'||t.id==='kTo'||t.id==='kStat'){ui[t.id==='kFrom'?'kFrom':t.id==='kTo'?'kTo':'kStat']=t.value;updateList()}
   else if(t.id==='repFrom'||t.id==='repTo'){ui[t.id]=t.value||ui[t.id];render(true)}
